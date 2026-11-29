@@ -19,8 +19,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
-
       - name: Llave de firma
         env:
           KS_B64: ${{ secrets.KEYSTORE_B64 }}
