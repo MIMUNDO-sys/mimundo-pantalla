@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     private static final long VIDA_CODIGO = 18 * 60 * 1000;  // el código vence a los 20 min: se renueva antes
     private static final long CADA_VERIFICACION = 30 * 60 * 1000;
     private static final long CADA_RECARGA = 6 * 60 * 60 * 1000;
+    private static final long CADA_REVISION_PAUSA = 3 * 60 * 1000;   // con el abono vencido, revisa cada 3 minutos si ya pagó
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final ExecutorService fondo = Executors.newSingleThreadExecutor();
@@ -63,7 +64,7 @@ public class MainActivity extends Activity {
     private ImageView qr;
     private String codigo = "", secreto = "";
     private long codigoDesde = 0;
-    private boolean mostrandoQr = false;
+    private boolean mostrandoQr = false, pausada = false;
 
     // ---------------------------------------------------------------- ciclo de vida
     @Override
@@ -124,6 +125,7 @@ public class MainActivity extends Activity {
     private void mostrarQr() {
         h.removeCallbacksAndMessages(null);
         mostrandoQr = true;
+        pausada = false;
         if (web != null) { raiz.removeView(web); web.destroy(); web = null; }
         raiz.removeAllViews();
 
@@ -226,8 +228,9 @@ public class MainActivity extends Activity {
                         if ("ok".equals(st)) {
                             Prefs.guardarVinculo(MainActivity.this, r.optString("id"), sec, r.optString("url"), r.optString("nombre"), r.optString("tienda"));
                             Toast.makeText(MainActivity.this, "✅ Vinculado a " + r.optString("tienda"), Toast.LENGTH_LONG).show();
-                            mostrarPantalla(r.optString("url"));
-                            h.postDelayed(MainActivity.this::verificar, CADA_VERIFICACION);
+                            if (r.optBoolean("pausada")) mostrarPausa(r.optString("mensaje"));
+                            else mostrarPantalla(r.optString("url"));
+                            h.postDelayed(MainActivity.this::verificar, r.optBoolean("pausada") ? CADA_REVISION_PAUSA : CADA_VERIFICACION);
                         } else if ("vencido".equals(st)) {
                             pedirCodigo();
                         } else {
@@ -262,6 +265,7 @@ public class MainActivity extends Activity {
     private void mostrarPantalla(String url) {
         h.removeCallbacks(consultar);
         mostrandoQr = false;
+        pausada = false;
         raiz.removeAllViews();
         raiz.setBackgroundColor(Color.BLACK);
         if (web != null) web.destroy();
@@ -300,6 +304,29 @@ public class MainActivity extends Activity {
         h.postDelayed(recargar, CADA_RECARGA);
     }
 
+    /** Abono vencido: deja de reproducir y muestra un aviso (vuelve sola al pagarse). */
+    private void mostrarPausa(String mensaje) {
+        h.removeCallbacks(consultar);
+        h.removeCallbacks(recargar);
+        mostrandoQr = false;
+        pausada = true;
+        if (web != null) { raiz.removeView(web); web.destroy(); web = null; }
+        raiz.removeAllViews();
+        raiz.setBackgroundColor(0xFF16413B);
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setGravity(Gravity.CENTER);
+        caja.setPadding(dp(48), dp(32), dp(48), dp(32));
+        TextView t1 = texto("⏸️ Pantalla pausada", 40, true, Color.WHITE);
+        t1.setGravity(Gravity.CENTER);
+        TextView t2 = texto(mensaje == null || mensaje.isEmpty() ? "El abono mensual de la pantalla está vencido. Apenas se pague, vuelve sola." : mensaje, 22, false, 0xFFE6F2EF);
+        t2.setGravity(Gravity.CENTER);
+        TextView t3 = texto("El dueño de la tienda lo paga en Panel › 💳 Abonos.", 18, false, 0xFFFFD54A);
+        t3.setGravity(Gravity.CENTER);
+        caja.addView(t1); caja.addView(t2); caja.addView(t3);
+        raiz.addView(caja, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
     private void sinConexion() {
         if (aviso == null) return;
         aviso.setText("Sin conexión. Reintentando en 20 segundos…");
@@ -328,7 +355,13 @@ public class MainActivity extends Activity {
                         String nueva = r.optString("url");
                         boolean cambio = !nueva.isEmpty() && !nueva.equals(Prefs.url(this));
                         Prefs.actualizar(this, nueva.isEmpty() ? Prefs.url(this) : nueva, r.optString("nombre"), r.optString("tienda"));
-                        if (cambio && web != null) web.loadUrl(Web.conApp(nueva));
+                        if (r.optBoolean("pausada")) {   // abono vencido: muestra el aviso y revisa seguido
+                            if (!pausada) mostrarPausa(r.optString("mensaje"));
+                            h.postDelayed(this::verificar, CADA_REVISION_PAUSA);
+                            return;
+                        }
+                        if (pausada) mostrarPantalla(Prefs.url(this));
+                        else if (cambio && web != null) web.loadUrl(Web.conApp(nueva));
                     } else if ("desvinculado".equals(r.optString("st"))) {
                         Prefs.olvidar(this);
                         Toast.makeText(this, "Este televisor fue desvinculado de la tienda.", Toast.LENGTH_LONG).show();
