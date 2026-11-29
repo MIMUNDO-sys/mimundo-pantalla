@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="220dp" android:height="120dp" android:viewportWidth="220" android:viewportHeight="120">
+            <!-- televisor -->
+            <path android:fillColor="#FFFFFF" android:pathData="M10,20h80a8,8 0 0 1 8,8v50a8,8 0 0 1 -8,8h-80a8,8 0 0 1 -8,-8v-50a8,8 0 0 1 8,-8z" />
+            <path android:fillColor="#0E5E55" android:pathData="M14,26h72v46h-72z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M35,92h30v6h-30z" />
+            <!-- estrella -->
+            <path android:fillColor="#FFD54A" android:pathData="M50,34l5,11 12,1 -9,8 3,12 -11,-6 -11,6 3,-12 -9,-8 12,-1z" />
+            <!-- tres barras de «texto» -->
+            <path android:fillColor="#FFFFFF" android:pathData="M112,34h96v12h-96z" />
+            <path android:fillColor="#FFFFFF" android:fillAlpha="0.8" android:pathData="M112,56h80v10h-80z" />
+            <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="M112,74h60v10h-60z" />
+        </vector>

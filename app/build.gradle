@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.mimundotienda.pantalla'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.mimundotienda.pantalla'
+        minSdk 21
+        targetSdk 35
+        versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
+        versionName '1.' + (System.getenv('VERSION_CODE') ?: '0')
+    }
+
+    // Firma: usa app/release.jks si existe (la llave de la tienda); si no, la de prueba de Android
+    signingConfigs {
+        tienda {
+            storeFile file('release.jks')
+            storePassword System.getenv('KS_PASS') ?: ''
+            keyAlias System.getenv('KS_ALIAS') ?: 'mimundo'
+            keyPassword System.getenv('KS_PASS') ?: ''
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig file('release.jks').exists() ? signingConfigs.tienda : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Dibuja el código QR (sin internet)
+    implementation 'com.google.zxing:core:3.5.3'
+}
