@@ -52,7 +52,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final long CADA_CONSULTA = 3000;          // pregunta si ya lo vincularon
     private static final long VIDA_CODIGO = 18 * 60 * 1000;  // el código vence a los 20 min: se renueva antes
-    private static final long CADA_VERIFICACION = 30 * 60 * 1000;
+    private static final long CADA_VERIFICACION = 60 * 1000;      // revisa cada 1 minuto si sigue vinculado (al desvincular vuelve rápido al QR)
     private static final long CADA_RECARGA = 6 * 60 * 60 * 1000;
     private static final long CADA_REVISION_PAUSA = 3 * 60 * 1000;   // con el abono vencido, revisa cada 3 minutos si ya pagó
 
