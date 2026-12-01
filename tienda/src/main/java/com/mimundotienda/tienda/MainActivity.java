@@ -33,6 +33,8 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -45,6 +47,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -57,6 +61,47 @@ public class MainActivity extends Activity {
     static final String BASE = "https://www.mimundotienda.com";
     static final String INICIO = BASE + "/app?app=1";
     private static final int REQ_ARCHIVO = 11, REQ_PERMISOS_GPS = 12, REQ_PERMISO_CAMARA = 13, REQ_PERMISO_CAMARA_FOTO = 14;
+
+    /**
+     * Reemplazo de google.script.run que la app pone ANTES de que cargue cada página de mimundotienda.com.
+     * Así la tienda funciona aunque el celular muestre una copia vieja guardada (service worker) que no lo trae:
+     * antes eso daba «google is not defined». Si la página ya trae el suyo, no hace nada.
+     */
+    static final String SHIM = """
+        (function(){
+          try{ if(window.google&&google.script&&google.script.run)return; }catch(e){}
+          var APP='https://script.google.com/macros/s/AKfycbyPbWqg4NTqhmZvcP4fkMdlTLgRPMF5Z62ftVvuWn86DIdnfPgJDpK3iW5UPcGWkT3J/exec';
+          var API=location.origin+'/rpc';
+          function leerW(){try{return Number(localStorage.getItem('mm_w')||0)}catch(e){return 0}}
+          function marcarW(){try{localStorage.setItem('mm_w',String(Date.now()))}catch(e){}}
+          function correr(fn,args,ok,ko,uo){
+            var intento=0;
+            function ir(){
+              var url=intento===0?API:APP;
+              fetch(url,{method:'POST',credentials:'omit',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({__rpc:1,fn:fn,args:args,w:leerW()})})
+                .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);if(r.headers.get('X-Cache')==='no')marcarW();return r.json()})
+                .then(function(j){if(j&&j.ok){if(ok)ok(j.r,uo);return}if(ko)ko(new Error((j&&j.e)||'Error en el servidor.'),uo)})
+                .catch(function(){if(++intento<2)return setTimeout(ir,1200);if(ko)ko(new Error('Sin conexión con la tienda. Revisá tu internet y probá de nuevo.'),uo)});
+            }
+            ir();
+          }
+          function corredor(ok,ko,uo){return new Proxy({},{get:function(_,k){
+            if(k==='withSuccessHandler')return function(f){return corredor(f,ko,uo)};
+            if(k==='withFailureHandler')return function(f){return corredor(ok,f,uo)};
+            if(k==='withUserObject')return function(o){return corredor(ok,ko,o)};
+            if(typeof k!=='string'||k==='then')return undefined;
+            return function(){correr(k,Array.prototype.slice.call(arguments),ok,ko,uo)};
+          }})}
+          function ubicacion(){var p={},ps={};new URLSearchParams(location.search).forEach(function(v,k){if(!(k in p))p[k]=v;(ps[k]=ps[k]||[]).push(v)});return{parameter:p,parameters:ps,hash:(location.hash||'').replace(/^#/,'')}}
+          window.google=window.google||{};
+          window.google.script={
+            run:corredor(null,null,null),
+            url:{getLocation:function(cb){setTimeout(function(){cb(ubicacion())},0)}},
+            host:{close:function(){},setHeight:function(){},setWidth:function(){},editor:{focus:function(){}},origin:location.origin},
+            history:{push:function(){},replace:function(){},setChangeHandler:function(){}}
+          };
+        })();
+        """;
 
     private WebView web;
     private ValueCallback<Uri[]> elegir;
@@ -106,6 +151,11 @@ public class MainActivity extends Activity {
                     return interceptar(r.getUrl());
                 }
             });
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try {
+                WebViewCompat.addDocumentStartJavaScript(web, SHIM, new HashSet<>(Arrays.asList("https://www.mimundotienda.com", "https://mimundotienda.com")));
+            } catch (Exception e) { /* WebView viejo: queda el reemplazo que trae la propia página */ }
         }
         web.setDownloadListener((url, ua, disposicion, mime, largo) -> bajar(url, disposicion, mime));
 
