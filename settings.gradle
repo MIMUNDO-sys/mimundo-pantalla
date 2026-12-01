@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "MiMundoPantalla"
-include ':app'
+include ':app', ':tienda'

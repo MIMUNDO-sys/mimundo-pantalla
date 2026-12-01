@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.mimundotienda.tienda'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.mimundotienda.tienda'
+        minSdk 21
+        targetSdk 35
+        versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
+        versionName '1.' + (System.getenv('VERSION_CODE') ?: '0')
+    }
+
+    // Misma llave que la app del televisor (app/release.jks); si no está, la de prueba de Android
+    signingConfigs {
+        tienda {
+            storeFile file('../app/release.jks')
+            storePassword System.getenv('KS_PASS') ?: ''
+            keyAlias System.getenv('KS_ALIAS') ?: 'mimundo'
+            keyPassword System.getenv('KS_PASS') ?: ''
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig file('../app/release.jks').exists() ? signingConfigs.tienda : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // FileProvider: para que la cámara guarde la foto que pide la página
+    implementation 'androidx.core:core:1.13.1'
+}

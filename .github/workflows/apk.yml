@@ -36,18 +36,22 @@ jobs:
           mkdir -p salida
           cp app/build/outputs/apk/release/*.apk salida/mimundo-pantalla.apk
           cp app/build/outputs/bundle/release/*.aab salida/mimundo-pantalla.aab
+          cp tienda/build/outputs/apk/release/*.apk salida/mimundo-tienda.apk
+          cp tienda/build/outputs/bundle/release/*.aab salida/mimundo-tienda.aab
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mimundo-pantalla
+          name: mimundo-apps
           path: salida/
 
       - name: Publicar descarga
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.${{ github.run_number }}
-          name: Mi mundo Pantalla 1.${{ github.run_number }}
+          name: Mi mundo 1.${{ github.run_number }} (Pantalla y app de la tienda)
           make_latest: true
           files: |
             salida/mimundo-pantalla.apk
             salida/mimundo-pantalla.aab
+            salida/mimundo-tienda.apk
+            salida/mimundo-tienda.aab

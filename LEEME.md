@@ -43,3 +43,14 @@ Se abren con el botón **Atrás** o **Menú**, o manteniendo apretado **OK**.
 - Paquete: `com.mimundotienda.pantalla`. Java, sin librerías aparte de ZXing (para dibujar el QR).
 - Servidor: `https://mimundo-api.mimundo-154.workers.dev/rpc`, que pasa a Apps Script las funciones `tvaPedirCodigo`, `tvaEstado`, `tvaDispositivo`, `tvaVincular`, `tvaLista`, `tvaRenombrar` y `tvaDesvincular` (están en MarketingPantalla.gs).
 - El televisor muestra `www.mimundotienda.com/?t=<tienda>&tv=1&app=1`. Cada 30 minutos confirma que sigue vinculado. Cada 6 horas recarga la página, y si se corta internet reintenta solo.
+
+---
+
+# Mi mundo — app de la tienda para el celular (carpeta `tienda/`)
+
+App para celulares y tablets Android con la tienda y el panel de www.mimundotienda.com (`com.mimundotienda.tienda`).
+
+- Abre el panel (`/app`) a pantalla completa, con GPS, cámara, subida de archivos y descargas.
+- **Aparece en «Compartir»** de la Galería, WhatsApp y cualquier app como **«Mandar a mi pantalla»**: las fotos y videos compartidos se abren en `/compartir` para agregarlos a la 📺 Pantalla de la tienda (el celular se activa una vez desde Panel › 📺 Pantalla › 📲 Activar este celular).
+- Los links de WhatsApp, teléfono, mapas y otros sitios se abren afuera de la app.
+- Se descarga desde **www.mimundotienda.com/apk**. Cada vez que se sube un cambio a `main`, GitHub arma `mimundo-tienda.apk` (y `.aab` para Play Store) junto con la app del televisor, firmados con la misma llave.
