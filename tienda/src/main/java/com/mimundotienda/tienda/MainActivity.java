@@ -20,6 +20,8 @@ import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.MimeTypeMap;
 import android.webkit.PermissionRequest;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -94,6 +96,17 @@ public class MainActivity extends Activity {
 
         web.setWebViewClient(new Cliente());
         web.setWebChromeClient(new Cromo());
+        // El sitio registra un service worker (sw.js). Cuando una página está controlada por él, sus pedidos
+        // NO pasan por Cliente.shouldInterceptRequest sino por este cliente: sin esto, /__app_compartir/lista
+        // salía a internet, volvía una página común y /compartir decía «No llegó ninguna foto ni video».
+        if (Build.VERSION.SDK_INT >= 24) {
+            ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) {
+                    return interceptar(r.getUrl());
+                }
+            });
+        }
         web.setDownloadListener((url, ua, disposicion, mime, largo) -> bajar(url, disposicion, mime));
 
         if (guardado != null) web.restoreState(guardado);
@@ -238,13 +251,27 @@ public class MainActivity extends Activity {
 
     // ---------- Navegador ----------
 
+    /** Direcciones internas de «Compartir» (/__app_compartir/...): las contesta la app, no internet. */
+    private WebResourceResponse interceptar(Uri u) {
+        if (u != null && u.getPath() != null && u.getPath().startsWith("/__app_compartir/") && u.getHost() != null && u.getHost().endsWith("mimundotienda.com"))
+            return respuestaCompartir(u.getPath());
+        return null;
+    }
+
     private class Cliente extends WebViewClient {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-            Uri u = r.getUrl();
-            if (u != null && u.getPath() != null && u.getPath().startsWith("/__app_compartir/") && u.getHost() != null && u.getHost().endsWith("mimundotienda.com"))
-                return respuestaCompartir(u.getPath());
-            return super.shouldInterceptRequest(v, r);
+            WebResourceResponse x = interceptar(r.getUrl());
+            return x != null ? x : super.shouldInterceptRequest(v, r);
+        }
+
+        @Override
+        public void onPageFinished(WebView v, String url) {
+            super.onPageFinished(v, url);
+            // /compartir: la regla «.ok b{font-size:56px}» agrandaba también «Compartir» y «Mi mundo» del aviso.
+            Uri u = Uri.parse(url);
+            if (u.getPath() != null && u.getPath().startsWith("/compartir"))
+                v.evaluateJavascript("(function(){if(document.getElementById('mm_fix_ok'))return;var s=document.createElement('style');s.id='mm_fix_ok';s.textContent='.ok b{font-size:inherit}.ok>b{font-size:56px}';document.head.appendChild(s);})()", null);
         }
 
         @Override
