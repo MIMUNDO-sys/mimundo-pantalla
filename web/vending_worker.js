@@ -401,7 +401,7 @@ let iaTablas = false;
 async function tablasIA(env) {
   if (iaTablas) return;
   await sql(env, `CREATE TABLE IF NOT EXISTS ia_orden (usuario text PRIMARY KEY, orden text NOT NULL DEFAULT '', orden_video text NOT NULL DEFAULT '', actualizado timestamptz NOT NULL DEFAULT now())`);
-  await sql(env, `CREATE TABLE IF NOT EXISTS ia_uso (usuario text NOT NULL, dia date NOT NULL, n int NOT NULL DEFAULT 0, PRIMARY KEY (usuario, dia))`);
+  await sql(env, `CREATE TABLE IF NOT EXISTS ia_uso_mm (usuario text NOT NULL, dia date NOT NULL, n int NOT NULL DEFAULT 0, PRIMARY KEY (usuario, dia))`);
   iaTablas = true;
 }
 /** La sesión del panel (el token que el sistema ya usa) se busca en la copia de la caché en Neon. */
@@ -413,8 +413,8 @@ async function usuarioIA(env, req) {
   return String(r[0].v);
 }
 async function contarUso(env, u, cuanto) {
-  const r = await sql(env, `INSERT INTO ia_uso (usuario, dia, n) VALUES ($1, (now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date, $2::int)
-    ON CONFLICT (usuario, dia) DO UPDATE SET n = ia_uso.n + $2::int RETURNING n`, [u, Math.max(1, Math.round(+cuanto || 1))]);
+  const r = await sql(env, `INSERT INTO ia_uso_mm (usuario, dia, n) VALUES ($1, (now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date, $2::int)
+    ON CONFLICT (usuario, dia) DO UPDATE SET n = ia_uso_mm.n + $2::int RETURNING n`, [u, Math.max(1, Math.round(+cuanto || 1))]);
   if (Number(r[0].n) > IA_LIMITE_DIA) throw new Error('Llegaste al límite de pedidos a la IA por hoy. Mañana se renueva.');
 }
 function sacarJSON(t) {
@@ -466,7 +466,7 @@ async function rutaIA(req, env, p) {
   try {
     if (!env.AI) throw new Error('La IA todavía no está conectada en el servidor.');
     await tablasIA(env);
-    if (p === '/ia/_diag_7f3k') { const out = {}; for (const [k, f] of [['uso', () => contarUso(env, '_diag_', 1)], ['orden', () => sql(env, 'SELECT orden, orden_video FROM ia_orden WHERE usuario = $1', ['_diag_'])], ['texto', () => textoIA(env, 'Respondé solo JSON {"ok":1}', 'hola')]]) { try { out[k] = JSON.stringify(await f()).slice(0, 200) || 'ok'; } catch (e) { out[k] = 'ERR ' + String(e.message || e); } } return jsonIA(req, out); }
+    if (p === '/ia/_diag_7f3k') { const out = {}; try { out.uso = JSON.stringify(await sql(env, 'SELECT 1 FROM ia_uso_mm LIMIT 1')); } catch (e) { out.uso = 'ERR ' + e.message; } return jsonIA(req, out); }
     const u = await usuarioIA(env, req);
     if (p === '/ia/orden' && req.method === 'GET') {
       const r = await sql(env, 'SELECT orden, orden_video FROM ia_orden WHERE usuario = $1', [u]);
