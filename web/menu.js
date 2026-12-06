@@ -57,6 +57,7 @@
     [].slice.call(tabs.querySelectorAll('button')).forEach(function (b) {
       if (b.closest('#mmn_side')) return;
       var txt = limpio(b.textContent), k = clave(b.textContent); if (!k) return;
+      if (window.mmDevOculta && window.mmDevOculta(k)) return;
       var badge = (b.querySelector('b') && b.querySelector('b').textContent) || '';
       if (vistos[k]) { b.classList.add('mmn-dup'); return; }
       vistos[k] = 1;
