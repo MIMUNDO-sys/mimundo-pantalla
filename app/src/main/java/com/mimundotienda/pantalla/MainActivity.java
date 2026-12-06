@@ -2,7 +2,11 @@ package com.mimundotienda.pantalla;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.admin.DevicePolicyManager;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -64,7 +68,8 @@ public class MainActivity extends Activity {
     private ImageView qr;
     private String codigo = "", secreto = "";
     private long codigoDesde = 0;
-    private boolean mostrandoQr = false, pausada = false;
+    private boolean mostrandoQr = false, pausada = false, descansando = false;
+    private BroadcastReceiver alCambiarHorario;
 
     // ---------------------------------------------------------------- ciclo de vida
     @Override
@@ -79,12 +84,26 @@ public class MainActivity extends Activity {
         pantallaCompleta();
 
         if (Prefs.vinculado(this)) {
-            mostrarPantalla(Prefs.url(this));
+            if (Horario.enDescanso(this)) mostrarDescanso(); else mostrarPantalla(Prefs.url(this));
             verificar();
         } else {
             mostrarQr();
         }
         Vigia.arrancarSiCorresponde(this);
+        Horario.programar(this);
+        alCambiarHorario = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) { aplicarHorario(); }
+        };
+        IntentFilter f = new IntentFilter(Alarma.ACCION_HORARIO);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(alCambiarHorario, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(alCambiarHorario, f);
+        h.postDelayed(revisarHorario, 60 * 1000);
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        aplicarHorario();
     }
 
     @Override
@@ -92,6 +111,7 @@ public class MainActivity extends Activity {
         super.onResume();
         pantallaCompleta();
         if (web != null) web.onResume();
+        aplicarHorario();
     }
 
     @Override
@@ -103,6 +123,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         h.removeCallbacksAndMessages(null);
+        if (alCambiarHorario != null) try { unregisterReceiver(alCambiarHorario); } catch (Exception ignored) { }
         fondo.shutdownNow();
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();
@@ -266,6 +287,8 @@ public class MainActivity extends Activity {
         h.removeCallbacks(consultar);
         mostrandoQr = false;
         pausada = false;
+        descansando = false;
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         raiz.removeAllViews();
         raiz.setBackgroundColor(Color.BLACK);
         if (web != null) web.destroy();
@@ -310,6 +333,7 @@ public class MainActivity extends Activity {
         h.removeCallbacks(recargar);
         mostrandoQr = false;
         pausada = true;
+        descansando = false;
         if (web != null) { raiz.removeView(web); web.destroy(); web = null; }
         raiz.removeAllViews();
         raiz.setBackgroundColor(0xFF16413B);
@@ -355,13 +379,15 @@ public class MainActivity extends Activity {
                         String nueva = r.optString("url");
                         boolean cambio = !nueva.isEmpty() && !nueva.equals(Prefs.url(this));
                         Prefs.actualizar(this, nueva.isEmpty() ? Prefs.url(this) : nueva, r.optString("nombre"), r.optString("tienda"));
+                        if (r.has("horario")) Horario.guardar(this, r.optJSONObject("horario"));
                         if (r.optBoolean("pausada")) {   // abono vencido: muestra el aviso y revisa seguido
                             if (!pausada) mostrarPausa(r.optString("mensaje"));
                             h.postDelayed(this::verificar, CADA_REVISION_PAUSA);
                             return;
                         }
-                        if (pausada) mostrarPantalla(Prefs.url(this));
+                        if (pausada) { if (Horario.enDescanso(this)) mostrarDescanso(); else mostrarPantalla(Prefs.url(this)); }
                         else if (cambio && web != null) web.loadUrl(Web.conApp(nueva));
+                        aplicarHorario();
                     } else if ("desvinculado".equals(r.optString("st"))) {
                         Prefs.olvidar(this);
                         Toast.makeText(this, "Este televisor fue desvinculado de la tienda.", Toast.LENGTH_LONG).show();
@@ -374,6 +400,100 @@ public class MainActivity extends Activity {
                 h.post(() -> h.postDelayed(this::verificar, 5 * 60 * 1000));   // sin internet: sigue mostrando lo último
             }
         });
+    }
+
+    // ---------------------------------------------------------------- 2b) Horario de encendido y apagado
+    private final Runnable revisarHorario = new Runnable() {
+        @Override public void run() {
+            aplicarHorario();
+            h.postDelayed(this, 60 * 1000);
+        }
+    };
+
+    /** Pone la pantalla en descanso o la vuelve a prender según el horario configurado en el panel. */
+    private void aplicarHorario() {
+        if (!Prefs.vinculado(this) || mostrandoQr || pausada) return;
+        boolean toca = Horario.enDescanso(this);
+        if (toca && !descansando) mostrarDescanso();
+        else if (!toca && descansando) mostrarPantalla(Prefs.url(this));
+    }
+
+    /** Fuera de horario: deja de reproducir, deja que la pantalla se apague y, si hay permiso, la apaga ya. */
+    private void mostrarDescanso() {
+        h.removeCallbacks(recargar);
+        mostrandoQr = false;
+        descansando = true;
+        if (web != null) { raiz.removeView(web); web.destroy(); web = null; }
+        raiz.removeAllViews();
+        raiz.setBackgroundColor(Color.BLACK);
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setGravity(Gravity.CENTER);
+        caja.setPadding(dp(48), dp(32), dp(48), dp(32));
+        TextView t1 = texto("🌙 Pantalla apagada por horario", 26, true, 0xFF9AA4B2);
+        t1.setGravity(Gravity.CENTER);
+        String prox = Horario.proximoEncendido(this);
+        TextView t2 = texto((prox.isEmpty() ? "" : "Se prende sola " + prox + ".\n") + "Apretá OK en el control (o tocá la pantalla) para prenderla ahora.", 18, false, 0xFF6B7280);
+        t2.setGravity(Gravity.CENTER);
+        caja.addView(t1); caja.addView(t2);
+        caja.setOnClickListener(v -> encenderAhora());
+        raiz.addView(caja, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // el equipo se apaga solo con su tiempo de reposo
+        h.postDelayed(() -> { if (descansando) Alarma.apagarPantalla(this); }, 15000);
+    }
+
+    /** Alguien la prendió a mano fuera de horario: queda prendida hasta el próximo cambio (como mucho 2 horas). */
+    private void encenderAhora() {
+        if (!descansando) return;
+        long ahora = System.currentTimeMillis();
+        long hasta = Horario.proximoCambio(this);
+        if (hasta < 0 || hasta > ahora + 2 * 60 * 60 * 1000) hasta = ahora + 2 * 60 * 60 * 1000;
+        Prefs.forzadoHasta(this, hasta);
+        Horario.programar(this);
+        mostrarPantalla(Prefs.url(this));
+        aviso("Encendida a mano. Vuelve a su horario en un rato.");
+    }
+
+    @Override
+    public boolean onKeyUp(int k, KeyEvent e) {
+        if (descansando && (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) && !e.isCanceled()
+                && (e.getFlags() & KeyEvent.FLAG_CANCELED_LONG_PRESS) == 0) { encenderAhora(); return true; }
+        return super.onKeyUp(k, e);
+    }
+
+    private void verHorario() {
+        final boolean admin = esAdmin();
+        String msg = Horario.resumen(this) + "\n\n"
+                + "El horario se configura desde el celular o la computadora, en Panel › 📺 Pantalla › Mis televisores.\n\n"
+                + (admin ? "✅ Apagar del todo: activado. A la hora de apagar, la pantalla se apaga enseguida."
+                         : "Fuera de horario la pantalla queda en negro y el equipo se apaga solo con su tiempo de reposo. "
+                           + "Para que se apague enseguida, activá «Apagar del todo».");
+        AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("🕒 Horario de encendido")
+                .setMessage(msg)
+                .setNegativeButton("Cerrar", null);
+        if (!admin) b.setPositiveButton("Apagar del todo", (d, i) -> pedirAdmin());
+        b.show();
+    }
+
+    private boolean esAdmin() {
+        try {
+            DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
+            return dpm != null && dpm.isAdminActive(new ComponentName(this, Apagador.class));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void pedirAdmin() {
+        try {
+            Intent i = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
+            i.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, new ComponentName(this, Apagador.class));
+            i.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Solo para apagar la pantalla a la hora que elegiste en el panel. No puede borrar ni cambiar nada del equipo.");
+            startActivity(i);
+        } catch (Exception e) {
+            aviso("Este equipo no deja dar ese permiso. Igual se apaga solo con su tiempo de reposo.");
+        }
     }
 
     // ---------------------------------------------------------------- 3) Ajustes (control remoto)
@@ -403,6 +523,7 @@ public class MainActivity extends Activity {
         final boolean vinc = Prefs.vinculado(this);
         final String[] op = {
                 "🔄  Recargar la pantalla",
+                "🕒  Horario: " + Horario.resumen(this),
                 (Prefs.inicioAutomatico(this) ? "✅" : "⬜") + "  Abrirse sola al prender el equipo",
                 (Prefs.alDespertar(this) ? "✅" : "⬜") + "  Volver a abrirse al salir del reposo",
                 (modoInicioActivo() ? "✅" : "⬜") + "  Usar como pantalla de inicio (modo cartel)",
@@ -415,16 +536,17 @@ public class MainActivity extends Activity {
                 .setTitle(titulo)
                 .setItems(op, (d, i) -> {
                     switch (i) {
-                        case 0: if (web != null) web.reload(); else pedirCodigo(); break;
-                        case 1: cambiarInicioAutomatico(); break;
-                        case 2:
+                        case 0: if (web != null) web.reload(); else if (descansando) encenderAhora(); else pedirCodigo(); break;
+                        case 1: verHorario(); break;
+                        case 2: cambiarInicioAutomatico(); break;
+                        case 3:
                             Prefs.alDespertar(this, !Prefs.alDespertar(this));
                             if (Prefs.alDespertar(this)) { Vigia.arrancarSiCorresponde(this); pedirPermisoSuperponer(); } else Vigia.detener(this);
                             aviso(Prefs.alDespertar(this) ? "Se va a abrir sola cuando el televisor salga del reposo." : "Listo, ya no se abre sola al salir del reposo.");
                             break;
-                        case 3: cambiarModoInicio(); break;
-                        case 4: elegirProtector(); break;
-                        case 5:
+                        case 4: cambiarModoInicio(); break;
+                        case 5: elegirProtector(); break;
+                        case 6:
                             if (vinc) confirmarDesvincular(); else mostrarQr();
                             break;
                         default: finish();
@@ -487,7 +609,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("¿Desvincular este televisor?")
                 .setMessage("Deja de mostrar la pantalla de " + Prefs.tienda(this) + " y vuelve a aparecer el código QR.")
-                .setPositiveButton("Desvincular", (d, i) -> { Prefs.olvidar(this); mostrarQr(); })
+                .setPositiveButton("Desvincular", (d, i) -> { Prefs.olvidar(this); Horario.programar(this); mostrarQr(); })
                 .setNegativeButton("Cancelar", null)
                 .show();
     }

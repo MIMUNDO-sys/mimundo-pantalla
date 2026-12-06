@@ -9,7 +9,10 @@ public class AlPrender extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         if (!Prefs.vinculado(c)) return;
+        String a = i == null ? "" : String.valueOf(i.getAction());
+        if (a.endsWith("TIME_SET") || a.endsWith("TIMEZONE_CHANGED")) { Horario.programar(c); return; }   // cambió la hora del equipo
         Vigia.arrancarSiCorresponde(c);
+        Horario.programar(c);   // las alarmas se borran al apagar el equipo: se vuelven a programar
         if (Prefs.inicioAutomatico(c)) abrir(c);
     }
 

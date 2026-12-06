@@ -24,7 +24,7 @@ final class Prefs {
         p(c).edit().putString("url", url).putString("nombre", nombre).putString("tienda", tienda).apply();
     }
     static void olvidar(Context c) {
-        p(c).edit().remove("dev").remove("llave").remove("url").remove("nombre").remove("tienda").apply();
+        p(c).edit().remove("dev").remove("llave").remove("url").remove("nombre").remove("tienda").remove("horario").remove("forzado").apply();
     }
 
     /** Abrirse sola al encender el equipo (por defecto: sí). */
@@ -34,4 +34,10 @@ final class Prefs {
     /** Volver a abrirse cuando el televisor sale del modo reposo (por defecto: sí). */
     static boolean alDespertar(Context c) { return p(c).getBoolean("despertar", true); }
     static void alDespertar(Context c, boolean v) { p(c).edit().putBoolean("despertar", v).apply(); }
+
+    /** Horario de encendido/apagado que mandó el servidor (JSON) y hasta cuándo alguien la prendió a mano. */
+    static String horario(Context c) { return p(c).getString("horario", ""); }
+    static void horario(Context c, String v) { p(c).edit().putString("horario", v).apply(); }
+    static long forzadoHasta(Context c) { return p(c).getLong("forzado", 0); }
+    static void forzadoHasta(Context c, long v) { p(c).edit().putLong("forzado", v).apply(); }
 }

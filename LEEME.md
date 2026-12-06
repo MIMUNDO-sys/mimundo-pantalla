@@ -14,7 +14,14 @@ Se abren con el botón **Atrás** o **Menú**, o manteniendo apretado **OK**.
 - **Volver a abrirse al salir del reposo** (activado de fábrica).
 - **Usar como pantalla de inicio (modo cartel)**: el televisor arranca siempre en la pantalla de la tienda.
 - **Elegir como protector de pantalla**: cuando el equipo queda quieto, muestra la pantalla de la tienda.
+- **Horario**: muestra el horario de encendido y apagado configurado en el panel, y permite activar **Apagar del todo** (permiso de administrador solo para apagar la pantalla).
 - **Desvincular este televisor** o **Salir**.
+
+## Horario de encendido y apagado
+Se configura en **Panel › 📺 Pantalla › Mis televisores** y el televisor lo recibe solo (lo revisa cada minuto).
+- A la hora de apagar: deja de reproducir, queda en negro y el equipo se apaga con su tiempo de reposo. Con **Apagar del todo** activado, se apaga enseguida.
+- A la hora de prender: el equipo se despierta y abre la pantalla de la tienda. Si el TV Box está conectado por HDMI y el televisor tiene **HDMI-CEC** activado (Anynet+, Bravia Sync, SimpLink…), el televisor también se apaga y se prende con él.
+- Fuera de horario, **OK** en el control (o tocar la pantalla) la prende a mano hasta el próximo cambio, como mucho 2 horas.
 
 > En Android 10 o más nuevo, para que se abra sola hay que activar **"Mostrar sobre otras apps"**. La app lo pide sola.
 > Google TV no deja elegir protectores ni pantallas de inicio de otras apps desde el menú. Ahí conviene dejar activado "Volver a abrirse al salir del reposo", o usar este comando por ADB:
@@ -42,6 +49,7 @@ Se abren con el botón **Atrás** o **Menú**, o manteniendo apretado **OK**.
 ## Técnico
 - Paquete: `com.mimundotienda.pantalla`. Java, sin librerías aparte de ZXing (para dibujar el QR).
 - Servidor: `https://mimundo-api.mimundo-154.workers.dev/rpc`, que pasa a Apps Script las funciones `tvaPedirCodigo`, `tvaEstado`, `tvaDispositivo`, `tvaVincular`, `tvaLista`, `tvaRenombrar` y `tvaDesvincular` (están en MarketingPantalla.gs).
+- `tvaDispositivo` puede devolver `horario: {activo, encender:"HH:MM", apagar:"HH:MM", dias:[0..6]}` (0 = domingo). La app programa una alarma para cada cambio (`Horario.java`, `Alarma.java`).
 - El televisor muestra `www.mimundotienda.com/?t=<tienda>&tv=1&app=1`. Cada 30 minutos confirma que sigue vinculado. Cada 6 horas recarga la página, y si se corta internet reintenta solo.
 
 ---
