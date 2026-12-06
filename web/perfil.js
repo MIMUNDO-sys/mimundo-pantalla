@@ -38,9 +38,9 @@
     '.pf-sec{background:#fff;border-radius:20px;padding:16px;margin:12px 0;box-shadow:0 2px 10px rgba(15,23,42,.05);scroll-margin-top:110px}' +
     '.pf-sec h2{margin:0 0 10px;font-size:20px;display:flex;align-items:center;gap:8px}.pf-sec h2 small{font-size:13px;color:#64748b;font-weight:600}' +
     '.pf-promo{border-radius:16px;padding:14px 16px;background:linear-gradient(135deg,#fff7ed,#fef3c7);border:2px dashed #f59e0b;font-size:16px;font-weight:700;color:#9a3412;margin-bottom:12px;white-space:pre-line}' +
-    '.pf-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}.pf-gal div{border-radius:14px;overflow:hidden;background:#0f172a;aspect-ratio:3/4;cursor:zoom-in;position:relative}' +
+    '.pf-gal{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}.pf-gal>div{flex:0 0 clamp(150px,38vw,220px);scroll-snap-align:start;border-radius:14px;overflow:hidden;background:#0f172a;aspect-ratio:3/4;cursor:zoom-in;position:relative}' +
     '.pf-gal img,.pf-gal video{width:100%;height:100%;object-fit:cover;display:block}.pf-gal .t{position:absolute;inset:auto 0 0 0;padding:8px;background:linear-gradient(transparent,rgba(0,0,0,.7));color:#fff;font-size:13px;font-weight:700}' +
-    '.pf-txt{border-radius:14px;padding:14px;background:#0f172a;color:#fff;display:flex;flex-direction:column;justify-content:center;aspect-ratio:3/4}' +
+    '.pf-gal>.pf-txt{cursor:default;padding:14px;color:#fff;display:flex;flex-direction:column;justify-content:center}' +
     '.pf-fil{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}.pf-fil input{flex:1 1 200px;border:1px solid #cbd5e1;border-radius:999px;padding:9px 14px;font:inherit}' +
     '.pf-cat{border:1px solid #e2e8f0;background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}.pf-cat.on{background:var(--pf,#12263F);color:#fff;border-color:var(--pf,#12263F)}' +
     '.pf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}' +
@@ -95,7 +95,7 @@
       pub(cod, 'juegosActivos', []).catch(function () { return null; }),
       llamar('tiendaOpiniones', [cod]).catch(function () { return null; }),
       pub(cod, 'pantallaPublica', []).catch(function () { return null; }),
-      cod ? llamar('tiendaInfo', [cod]).catch(function () { return null; }) : Promise.resolve(null)
+      llamar('tiendaInfo', [cod]).catch(function () { return null; })
     ]).then(function (r) {
       if (P !== p0) return;
       P.tienda = r[0]; P.juegos = r[1]; P.op = r[2]; P.pant = r[3]; P.info = r[4];
@@ -134,7 +134,7 @@
     var prods = (T.productos || []).filter(function (p) { return p.Visible !== 'NO'; });
     var serv = prods.filter(function (p) { return p.Tipo === 'Servicio'; }), bienes = prods.filter(function (p) { return p.Tipo !== 'Servicio'; });
     var jg = (P.juegos && P.juegos.activos) || [];
-    var pant = (Array.isArray(P.pant) ? P.pant : (P.pant && P.pant.items) || []).filter(function (x) { return x && (x.tipo === 'imagen' || x.tipo === 'video' || x.tipo === 'texto') && x.activo !== false; }).slice(0, 12);
+    var pant = (Array.isArray(P.pant) ? P.pant : (P.pant && P.pant.items) || []).filter(function (x) { return x && (x.tipo === 'imagen' || x.tipo === 'video' || x.tipo === 'texto') && x.activo !== false; }).slice(0, 20);
     var op = P.op || {}, ben = base.beneficios || [];
     var wa = String(emp.wa || '').replace(/\D/g, ''), tel = String(emp.tel || '').trim();
     if (wa && wa.length <= 10) wa = '549' + wa.replace(/^0/, '');
@@ -163,7 +163,7 @@
       '<nav class="pf-nav">' + secs.map(function (s) { return '<a href="#' + s[0] + '" data-go="' + s[0] + '">' + s[1] + '</a>'; }).join('') + '</nav>';
     // promociones
     if (hayPromo) {
-      h += '<section class="pf-sec" id="pf_s_pro"><h2>🔥 Promociones</h2>' + (T.promo ? '<div class="pf-promo">' + E(T.promo) + '</div>' : '') +
+      h += '<section class="pf-sec" id="pf_s_pro"><h2>🔥 Promociones' + (pant.length > 2 ? ' <small>deslizá para ver más →</small>' : '') + '</h2>' + (T.promo ? '<div class="pf-promo">' + E(T.promo) + '</div>' : '') +
         (pant.length ? '<div class="pf-gal">' + pant.map(function (x, i) {
           if (x.tipo === 'texto') return '<div class="pf-txt">' + (x.titulo ? '<b style="font-size:18px">' + E(x.titulo) + '</b>' : '') + '<span>' + E(x.texto || '') + '</span></div>';
           if (x.tipo === 'video') return '<div data-z="' + i + '"><video src="' + E(vidSrc(x.url)) + '" muted playsinline loop autoplay preload="metadata"></video>' + (x.titulo ? '<div class="t">' + E(x.titulo) + '</div>' : '') + '</div>';
