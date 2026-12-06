@@ -479,6 +479,7 @@ async function rutaIA(req, env, p) {
       return jsonIA(req, { ok: 1 });
     }
     if (p === '/ia/diseno' && req.method === 'POST') return jsonIA(req, await disenoIA(env, u, await req.json()));
+    if (p === '/ia/guion' && req.method === 'POST') return jsonIA(req, await guionIA(env, u, await req.json()));
     if (p === '/ia/ideas' && req.method === 'POST') return jsonIA(req, await ideasIA(env, u, await req.json()));
     if (p === '/ia/imagen' && req.method === 'POST') {
       const b = await req.json();
@@ -555,4 +556,35 @@ Devolvé SOLO JSON válido: {"ideas":[{"titulo":"...","porque":"...","pedido":".
   })).filter(i => i.titulo && i.pedido);
   if (!ideas.length) throw new Error('La IA no devolvió ideas. Probá de nuevo.');
   return { ok: 1, ideas, tendencias: tend.slice(0, 12) };
+}
+
+// ---------- Guion de video: escenas con textos y (opcional) imágenes ----------
+async function guionIA(env, u, b) {
+  const pedido = String(b.pedido || '').trim().slice(0, 1200);
+  if (!pedido) throw new Error('Contá qué querés promocionar en el video.');
+  const n = Math.max(2, Math.min(6, +b.n || 4)), conImg = !!b.imagenes;
+  await contarUso(env, u, conImg ? n + 1 : 1);
+  const r = await sql(env, 'SELECT orden, orden_video FROM ia_orden WHERE usuario = $1', [u]);
+  const orden = r[0] ? [r[0].orden, r[0].orden_video].filter(Boolean).join(' ').slice(0, 1500) : '';
+  const sistema = `Sos guionista de videos cortos de promoción para comercios de Argentina (estados de WhatsApp, reels). Hoy es ${hoyAR()}.
+Escribís en español rioplatense, con frases cortas y vendedoras.
+${orden ? 'Datos fijos del comercio (respetalos siempre): ' + orden : ''}
+Devolvé SOLO JSON válido: {"estilo":"limpio|dinamico|oferta|elegante","escenas":[{"titulo":"...","texto":"...","emoji":"...","duracion":3.5,"imagen":"..."}]}
+- Exactamente ${n} escenas. La primera engancha, las del medio muestran productos u ofertas con precio si lo hay, la última invita a venir o pedir (con dirección o WhatsApp si están en los datos fijos).
+- "titulo": máx 5 palabras. "texto": máx 12 palabras (puede ir vacío). "emoji": 1 emoji o vacío. "duracion": entre 2.5 y 5 segundos.
+- "imagen": descripción EN INGLÉS de una foto para esa escena (producto o ambiente, fotografía publicitaria, sin texto ni letras).
+- "estilo": oferta para promociones de precio, elegante para regalos o productos finos, dinamico para lanzamientos, limpio para lo demás.`;
+  const t = await textoIA(env, sistema, pedido);
+  const j = sacarJSON(t);
+  let escenas = (Array.isArray(j.escenas) ? j.escenas : []).slice(0, n).map(e => ({
+    titulo: String(e.titulo || '').slice(0, 60), texto: String(e.texto || '').slice(0, 120), emoji: String(e.emoji || '').slice(0, 8),
+    duracion: Math.max(2, Math.min(6, +e.duracion || 3.5)), prompt: String(e.imagen || '').slice(0, 400)
+  })).filter(e => e.titulo || e.texto);
+  if (!escenas.length) throw new Error('La IA no devolvió el guion. Probá de nuevo.');
+  if (conImg) {
+    const imgs = await Promise.all(escenas.map((e, i) => e.prompt ? imagenIA(env, e.prompt + ', advertising photography, high quality, no text, no letters, no watermark').catch(() => '') : ''));
+    escenas = escenas.map((e, i) => Object.assign(e, { imagen: imgs[i] || '' }));
+  }
+  escenas.forEach(e => delete e.prompt);
+  return { ok: 1, estilo: ['limpio', 'dinamico', 'oferta', 'elegante'].includes(j.estilo) ? j.estilo : 'limpio', escenas };
 }
