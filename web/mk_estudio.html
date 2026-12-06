@@ -1,4 +1,4 @@
-<!-- mm-estudio: Marketing (diseñar flyer, carteles, secciones) -->
+<!-- mm-estudio: Marketing (diseñar flyer, carteles, secciones, IA) -->
 <script>
 /* =====================================================================
    Mi mundo · Estudio de diseño (flyers y carteles de ofertas)
@@ -426,6 +426,7 @@
     cont.innerHTML = '' +
       '<div class="est">' +
       ' <div class="est-bar">' +
+      (E.op.ia ? '  <button class="est-b est-ia" data-a="ia">🤖 Crear con IA</button>' : '') +
       '  <button class="est-b" data-a="plantillas">🗂️ Plantillas</button>' +
       '  <select class="est-sel" data-a="tam"></select>' +
       '  <span class="est-sep"></span>' +
@@ -691,6 +692,7 @@
     if (a === 'fondo') { E.sel = null; E.dibujar(); return E.mostrarPanel(); }
     if (a === 'plantillas') return E.verPlantillas();
     if (a === 'producto') return E.elegirProducto();
+    if (a === 'ia') return E.abrirIA();
     if (a === 'deshacer') { if (!E.hist.length) return; E.fut.push(JSON.stringify(d)); E.doc = JSON.parse(E.hist.pop()); E.sel = null; E.ajustarVista(); E.mostrarPanel(); return E.cambio(); }
     if (a === 'rehacer') { if (!E.fut.length) return; E.hist.push(JSON.stringify(d)); E.doc = JSON.parse(E.fut.pop()); E.sel = null; E.ajustarVista(); E.mostrarPanel(); return E.cambio(); }
     if (a === 'vaciar') {
@@ -835,6 +837,203 @@
       }).catch(function () { aviso('No se pudo traer la foto. Podés agregarla con 🖼️ Imagen.', 1); });
     }
   };
+  // ---------------------------------------------------------------- IA
+  function lum(hex) {
+    var m = String(hex || '').match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+    if (!m) return 1;
+    var c = [m[1], m[2], m[3]].map(function (x) { x = parseInt(x, 16) / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function contraste(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function legible(color, fondo) { return contraste(color, fondo) >= 3 ? color : (lum(fondo) > 0.4 ? '#0f172a' : '#ffffff'); }
+  var medidor = null;
+  function alto(e) { medidor = medidor || document.createElement('canvas').getContext('2d'); medirTexto(medidor, e); return e.h; }
+
+  /** Arma un diseño completo y prolijo a partir de una propuesta de la IA (textos, colores y fotos). */
+  function construirIA(prop, t, modo, fotos) {
+    var d = docVacio(t), c = prop.colores, tx = prop.textos;
+    d.nombre = prop.nombre || 'Diseño con IA';
+    d.fondo = { color: c.fondo, color2: c.fondo2 || '', img: prop.fondoImg ? { src: prop.fondoImg, ajuste: 'cubrir', zoom: 1, px: 0.5, py: 0.5, op: 1, oscuro: lum(c.fondo) > 0.4 ? 0 : 0.25, desenfoque: 0 } : null };
+    var base = c.fondo2 ? c.fondo2 : c.fondo;
+    var colTxt = prop.fondoImg ? (lum(c.fondo) > 0.4 ? '#0f172a' : '#ffffff') : legible(c.texto, c.fondo);
+    var colAcento = prop.fondoImg ? c.acento : (contraste(c.acento, base) >= 2 ? c.acento : colTxt);
+    var m = Math.min(d.w, d.h), pad = m * 0.06, ancho = d.w - pad * 2, hoja = d.w > d.h * 1.25;
+    var foto = fotos && fotos[0];
+    var els = [], grande = modo === 'cartel' && tx.destacado && tx.destacado.length <= 6;
+    var T2 = function (o) { var e = nuevoTexto(d, Object.assign({ x: pad, w: ancho, color: colTxt, sombra: !!prop.fondoImg }, o)); els.push(e); return e; };
+    if (hoja) { ancho = d.w * (foto ? 0.52 : 0.88) - pad; }
+    var y = pad;
+    if (grande) {
+      var banda = nuevaForma(d, 'rect', { x: 0, y: 0, w: d.w, h: d.h * 0.42, relleno: c.acento });
+      els.push(banda);
+      var dz = T2({ texto: tx.destacado, y: d.h * 0.03, tam: m * 0.3, fuente: prop.fuenteTitulo, negrita: prop.fuenteTitulo === 'Montserrat' || prop.fuenteTitulo === 'Poppins', color: legible(c.textoAcento, c.acento), sombra: false });
+      if (tx.titulo) { var tt = T2({ texto: tx.titulo, y: d.h * 0.03 + alto(dz), tam: m * 0.06, color: legible(c.textoAcento, c.acento), fuente: 'Montserrat', sombra: false }); }
+      y = d.h * 0.42 + pad;
+    } else {
+      var esquina = tx.destacado && !hoja && foto, lado0 = m * 0.3;
+      if (esquina) { ancho = d.w - pad * 2 - lado0 * 0.85; }
+      if (prop.emoji) { var em = T2({ texto: prop.emoji, y: y, tam: m * 0.11, negrita: false, sombra: false }); y += alto(em) + m * 0.01; }
+      if (tx.titulo) { var ti = T2({ texto: tx.titulo, y: y, tam: m * (modo === 'cartel' ? 0.13 : 0.11), fuente: prop.fuenteTitulo, negrita: prop.fuenteTitulo === 'Montserrat' || prop.fuenteTitulo === 'Poppins', mayus: prop.estilo === 'impacto', alin: hoja ? 'left' : 'center' }); y += alto(ti) + m * 0.015; }
+      if (tx.subtitulo) { var su = T2({ texto: tx.subtitulo, y: y, tam: m * 0.042, negrita: false, alin: hoja ? 'left' : 'center' }); y += alto(su) + m * 0.03; }
+      if (tx.destacado) {
+        var lado = m * 0.3;
+        var sx = hoja ? d.w - pad - lado : d.w - lado - pad * 0.4, sy = hoja ? pad : pad * 0.4;
+        if (!hoja && !foto) { sx = (d.w - lado) / 2; sy = y; y += lado + m * 0.02; }
+        els.push(nuevaForma(d, 'estallido', { x: sx, y: sy, w: lado, h: lado, relleno: c.acento, rot: -8 }));
+        var dt = nuevoTexto(d, { texto: tx.destacado, x: sx + lado * 0.1, w: lado * 0.8, tam: lado * (tx.destacado.length <= 4 ? 0.3 : 0.2), fuente: 'Anton', negrita: false, color: legible(c.textoAcento, c.acento), rot: -8 });
+        dt.y = sy + lado / 2 - alto(dt) / 2; els.push(dt);
+      }
+    }
+    // pie (abajo de todo)
+    var pie = null, yPie = d.h - pad;
+    if (tx.pie) { pie = nuevoTexto(d, { texto: tx.pie, x: pad, w: d.w - pad * 2, tam: m * 0.03, color: colTxt, negrita: false, sombra: !!prop.fondoImg }); yPie = d.h - pad * 0.7 - alto(pie); pie.y = yPie; }
+    // precio y producto (abajo, sobre el pie)
+    var yb = yPie - m * 0.02, abajo = [];
+    if (tx.precio) { var pr = nuevoTexto(d, { texto: tx.precio, x: pad, w: hoja ? ancho : d.w - pad * 2, tam: m * (modo === 'cartel' ? 0.2 : 0.14), fuente: 'Anton', negrita: false, color: colAcento, sombra: !!prop.fondoImg, alin: hoja ? 'left' : 'center' }); yb -= alto(pr); pr.y = yb; abajo.push(pr); }
+    if (tx.precioAntes) {
+      var pa = nuevoTexto(d, { texto: 'Antes ' + tx.precioAntes.replace(/^antes\s*/i, ''), x: pad, w: hoja ? ancho : d.w - pad * 2, tam: m * 0.045, negrita: false, color: colTxt, op: 0.75, alin: hoja ? 'left' : 'center' });
+      yb -= alto(pa) + m * 0.005; pa.y = yb; abajo.push(pa);
+    }
+    if (tx.producto) { var po = nuevoTexto(d, { texto: tx.producto, x: pad, w: hoja ? ancho : d.w - pad * 2, tam: m * 0.06, color: colTxt, sombra: !!prop.fondoImg, alin: hoja ? 'left' : 'center' }); yb -= alto(po) + m * 0.01; po.y = yb; abajo.push(po); }
+    // foto del producto en el espacio libre del medio (o a la derecha si la hoja es apaisada)
+    if (foto) {
+      var fx, fy, fw, fh, k;
+      if (hoja) { fw = d.w * 0.4; fh = d.h - pad * 2; fx = d.w - pad - fw; fy = pad; }
+      else { fx = pad; fw = d.w - pad * 2; fy = y; fh = Math.max(m * 0.15, yb - y - m * 0.03); }
+      k = Math.min(fw / foto.w, fh / foto.h);
+      var fe = nuevaImagen(d, foto.src, foto.w, foto.h, { w: foto.w * k, h: foto.h * k, radio: m * 0.02, sombra: true });
+      fe.x = fx + (fw - fe.w) / 2; fe.y = fy + (fh - fe.h) / 2;
+      els.push(fe);
+    }
+    d.els = els.concat(abajo.reverse()).concat(pie ? [pie] : []);
+    // si algo se pisa por falta de lugar, se achica todo un poco
+    var arriba = y, fin = abajo.length ? Math.min.apply(null, abajo.map(function (e) { return e.y; })) : yPie;
+    if (!foto && !grande && arriba > fin) {
+      var f = Math.max(0.6, fin / arriba);
+      d.els.forEach(function (e) { if (e.tipo === 'texto' && e.y < fin) { e.tam *= f; e.y *= f; } });
+    }
+    return d;
+  }
+
+  Editor.prototype.abrirIA = function () {
+    var E = this, ia = E.op.ia, d = E.doc;
+    var t = TAM[E.modo].find(function (x) { return x.id === d.tam; }) || { id: d.tam, w: d.w, h: d.h, mm: d.mm };
+    E._iaFotos = E._iaFotos || [];
+    var ideas = E.modo === 'cartel'
+      ? ['2x1 en gaseosas de 2,25 L todo el fin de semana', 'Llevando 2 kilos de asado te regalamos el carbón', 'Liquidación de verano: hasta 50% off', '3x2 en fideos secos', 'Precio especial: yerba 1 kg a $ 4.500']
+      : ['Promo del Día del Padre con 20% off en regalos', 'Llegó mercadería nueva, ¡vení a verla!', 'Envío gratis a todo el barrio en compras desde $ 30.000', 'Combo desayuno: café + 2 medialunas a $ 3.000', 'Feriado: abrimos de 9 a 13'];
+    var m = E.modal('<h3 style="margin:0 0 2px">🤖 Crear con IA</h3>' +
+      '<div class="est-iat"><button data-tab="dis" class="on">✨ Diseño completo</button><button data-tab="img">🖼️ Solo una imagen</button><button data-tab="ord">📌 Orden fija</button></div>' +
+      '<div data-p="dis">' +
+      '<textarea class="est-ta" data-q rows="3" placeholder="Contá qué querés comunicar: producto, precio, promo, fechas, para quién… Ej: 2x1 en helados de 1 kg este sábado y domingo"></textarea>' +
+      '<div class="est-chips">' + ideas.map(function (x) { return '<button data-idea>' + esc(x) + '</button>'; }).join('') + '</div>' +
+      '<div class="est-fotos" data-fotos></div>' +
+      '<label class="est-chk"><input type="checkbox" data-fondo> 🎨 Crear también fondos con IA (tarda un poco más)</label>' +
+      '<button class="est-b est-ia" data-go style="width:100%;padding:12px;font-size:16px">✨ Crear 3 propuestas</button>' +
+      '<div data-res></div></div>' +
+      '<div data-p="img" style="display:none"><textarea class="est-ta" data-qi rows="3" placeholder="Describí la imagen. Ej: canasta navideña con pan dulce, sidra y turrones sobre mesa de madera, luz cálida"></textarea>' +
+      '<button class="est-b est-ia" data-goi style="width:100%;padding:12px;font-size:16px;margin-top:6px">🖼️ Crear imagen</button><div data-resi></div></div>' +
+      '<div data-p="ord" style="display:none"><p class="est-mut">Lo que escribas acá la IA lo tiene en cuenta <b>siempre</b>, en cada pedido. Por ejemplo: «Somos Supermercado Don José. Usá verde y amarillo. Tono cercano. Siempre poner: Av. San Martín 123 · WhatsApp 3751-123456».</p>' +
+      '<label class="est-f"><span>Para flyers y carteles</span><textarea class="est-ta" data-orden rows="4"></textarea></label>' +
+      '<label class="est-f"><span>Para videos</span><textarea class="est-ta" data-ordenv rows="3"></textarea></label>' +
+      '<button class="est-b est-p" data-gord style="width:100%">💾 Guardar orden fija</button></div>');
+    m.querySelectorAll('[data-tab]').forEach(function (b) {
+      b.onclick = function () {
+        m.querySelectorAll('[data-tab]').forEach(function (x) { x.classList.toggle('on', x === b); });
+        m.querySelectorAll('[data-p]').forEach(function (p) { p.style.display = p.getAttribute('data-p') === b.getAttribute('data-tab') ? '' : 'none'; });
+      };
+    });
+    var q = m.querySelector('[data-q]');
+    m.querySelectorAll('[data-idea]').forEach(function (b) { b.onclick = function () { q.value = b.textContent; q.focus(); }; });
+    // fotos adjuntas
+    var fotosBox = m.querySelector('[data-fotos]');
+    var pintarFotos = function () {
+      fotosBox.innerHTML = E._iaFotos.map(function (f, i) { return '<div class="f" style="background-image:url(' + f.src + ')"><b data-q="' + i + '">✕</b></div>'; }).join('') +
+        (E._iaFotos.length < 3 ? '<button class="est-b" data-add>📎 Adjuntar foto' + (E._iaFotos.length ? '' : 's (producto, local, logo…)') + '</button>' : '');
+      fotosBox.querySelectorAll('[data-q]').forEach(function (x) { x.onclick = function () { E._iaFotos.splice(+x.getAttribute('data-q'), 1); pintarFotos(); }; });
+      var add = fotosBox.querySelector('[data-add]');
+      if (add) add.onclick = function () {
+        var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
+        i.onchange = function () {
+          [].slice.call(i.files || [], 0, 3 - E._iaFotos.length).forEach(function (f) {
+            leerFoto(f, 1600, function (src, w, h) { E._iaFotos.push({ src: src, w: w, h: h }); pintarFotos(); });
+          });
+        };
+        i.click();
+      };
+    };
+    pintarFotos();
+    // orden fija
+    var ord = m.querySelector('[data-orden]'), ordv = m.querySelector('[data-ordenv]');
+    ia.orden().then(function (r) { ord.value = r.orden || ''; ordv.value = r.ordenVideo || ''; }).catch(function () { });
+    m.querySelector('[data-gord]').onclick = function () {
+      ia.guardarOrden(ord.value, ordv.value).then(function () { aviso('📌 Orden fija guardada ✔'); }).catch(function (e) { aviso(e.message, 1); });
+    };
+    // diseño completo
+    var res = m.querySelector('[data-res]');
+    m.querySelector('[data-go]').onclick = function () {
+      var b = this;
+      if (!q.value.trim() && !E._iaFotos.length) { q.focus(); return aviso('Contá qué querés que diga.', 1); }
+      b.disabled = true;
+      var fondoIA = m.querySelector('[data-fondo]').checked;
+      res.innerHTML = '<div class="est-cargando"><b>🤖</b>Pensando 3 propuestas' + (fondoIA ? ' y pintando los fondos (hasta 40 segundos)…' : '…') + '</div>';
+      var chicas = E._iaFotos.map(function (f) { return achicar(f.src, 768); });
+      Promise.all(chicas).then(function (imgs) {
+        return ia.diseno({ pedido: q.value.trim(), modo: E.modo, fondoIA: fondoIA, imagenes: imgs, tam: { w: d.w, h: d.h } });
+      }).then(function (r) {
+        res.innerHTML = (r.consejo ? '<p class="est-mut" style="margin:10px 0 0">💡 ' + esc(r.consejo) + '</p>' : '') + '<div class="est-res"></div>';
+        var g = res.querySelector('.est-res');
+        r.propuestas.forEach(function (p) {
+          var doc = construirIA(p, t, E.modo, E._iaFotos);
+          var box = document.createElement('div'); box.className = 'r';
+          var c = document.createElement('canvas'), k = 240 / Math.max(doc.w, doc.h);
+          c.width = Math.round(doc.w * k); c.height = Math.round(doc.h * k);
+          var x = c.getContext('2d');
+          var pintar = function () { x.setTransform(k, 0, 0, k, 0, 0); dibujarDoc(x, doc, pintar); };
+          pintar(); precargarFuentes().then(pintar);
+          box.appendChild(c);
+          box.insertAdjacentHTML('beforeend', '<b style="font-size:13px">' + esc(p.nombre) + '</b><button class="est-b est-p" style="width:100%">Usar este diseño</button>');
+          box.querySelector('button').onclick = function () {
+            if (E.doc.els.length && !confirm('Reemplaza lo que hay en la hoja (podés volver con ↶ Deshacer). ¿Seguir?')) return;
+            E.cargar(doc); E.cambio(); m.cerrar(); aviso('Listo. Ahora podés mover, cambiar o borrar cualquier cosa.');
+          };
+          g.appendChild(box);
+        });
+      }).catch(function (e) {
+        res.innerHTML = '<p style="color:#be123c">⚠️ ' + esc(e.message || 'No se pudo.') + '</p>';
+      }).then(function () { b.disabled = false; });
+    };
+    // solo imagen
+    var resi = m.querySelector('[data-resi]'), qi = m.querySelector('[data-qi]');
+    m.querySelector('[data-goi]').onclick = function () {
+      var b = this;
+      if (!qi.value.trim()) { qi.focus(); return; }
+      b.disabled = true;
+      resi.innerHTML = '<div class="est-cargando"><b>🎨</b>Pintando la imagen…</div>';
+      ia.imagen(qi.value.trim()).then(function (r) {
+        resi.innerHTML = '<div class="est-res" style="grid-template-columns:1fr"><div class="r"><img src="' + r.imagen + '"><div class="est-row"><button class="est-b est-p" data-ins>➕ Agregar al diseño</button><button class="est-b" data-fon>🖼️ Usar de fondo</button><button class="est-b" data-baj>⬇️ Descargar</button></div></div></div>';
+        resi.querySelector('[data-ins]').onclick = function () { var im = new Image(); im.onload = function () { E.agregar(nuevaImagen(E.doc, r.imagen, im.width, im.height)); m.cerrar(); }; im.src = r.imagen; };
+        resi.querySelector('[data-fon]').onclick = function () { E.memo(); E.doc.fondo.img = { src: r.imagen, ajuste: 'cubrir', zoom: 1, px: 0.5, py: 0.5, op: 1, oscuro: 0, desenfoque: 0 }; E.sel = null; E.mostrarPanel(); E.cambio(); m.cerrar(); };
+        resi.querySelector('[data-baj]').onclick = function () { var a = document.createElement('a'); a.href = r.imagen; a.download = 'imagen-ia.jpg'; document.body.appendChild(a); a.click(); a.remove(); };
+      }).catch(function (e) { resi.innerHTML = '<p style="color:#be123c">⚠️ ' + esc(e.message || 'No se pudo.') + '</p>'; })
+        .then(function () { b.disabled = false; });
+    };
+    setTimeout(function () { q.focus(); }, 60);
+  };
+  function achicar(src, max) {
+    return new Promise(function (ok) {
+      var im = new Image();
+      im.onload = function () {
+        var k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+        ok(c.toDataURL('image/jpeg', 0.8));
+      };
+      im.onerror = function () { ok(''); };
+      im.src = src;
+    });
+  }
+
   Editor.prototype.modal = function (html) {
     var f = document.createElement('div');
     f.className = 'est-modal';
@@ -1104,6 +1303,13 @@
       '.est{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a}' +
       '.est-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:12px;position:sticky;top:0;z-index:5}' +
       '.est-b{border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:9px;padding:7px 11px;font-size:14px;cursor:pointer;white-space:nowrap}' +
+      '.est-ia{background:linear-gradient(135deg,#7c3aed,#0ea5e9);color:#fff;border:0;font-weight:700}.est-ia:hover{filter:brightness(1.1);background:linear-gradient(135deg,#7c3aed,#0ea5e9)}' +
+      '.est-iat{display:flex;gap:6px;margin:6px 0 10px}.est-iat button{flex:1;border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px;cursor:pointer;font-weight:600}.est-iat button.on{background:#0f172a;color:#fff;border-color:#0f172a}' +
+      '.est-ta{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:10px;padding:10px;font:15px system-ui;resize:vertical}' +
+      '.est-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.est-chips button{border:1px solid #e2e8f0;background:#f8fafc;border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer}.est-chips button:hover{background:#eef2ff}' +
+      '.est-fotos{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}.est-fotos .f{position:relative;width:64px;height:64px;border-radius:8px;background:#f1f5f9 center/cover;border:1px solid #cbd5e1}.est-fotos .f b{position:absolute;top:-6px;right:-6px;background:#be123c;color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px;display:flex;align-items:center;justify-content:center;cursor:pointer}' +
+      '.est-res{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:10px}.est-res .r{border:1px solid #e2e8f0;border-radius:12px;padding:8px;background:#f8fafc;display:flex;flex-direction:column;gap:6px;align-items:center}.est-res canvas,.est-res img{max-width:100%;max-height:260px;box-shadow:0 2px 8px rgba(0,0,0,.15)}' +
+      '.est-cargando{text-align:center;padding:26px;color:#475569}.est-cargando b{display:block;font-size:40px;animation:estlat 1.2s ease-in-out infinite}@keyframes estlat{50%{transform:scale(1.25)}}' +
       '.est-b:hover{background:#eef2ff}.est-p{background:#2563eb;color:#fff;border-color:#2563eb}.est-p:hover{background:#1d4ed8}' +
       '.est-r{color:#be123c;border-color:#fecdd3}.est-sel{border:1px solid #cbd5e1;border-radius:9px;padding:7px;font-size:14px;max-width:230px}' +
       '.est-sep{width:1px;height:26px;background:#cbd5e1}.est-esp{flex:1}' +
@@ -1138,7 +1344,7 @@
 
   window.mmEstudio = {
     montar: function (cont, op) { estilos(); return new Editor(cont, (op && op.modo) || 'flyer', op); },
-    PLANTILLAS: PLANTILLAS, TAM: TAM, renderizar: renderizar, docVacio: docVacio, nuevoTexto: nuevoTexto, nuevaForma: nuevaForma, nuevaImagen: nuevaImagen
+    PLANTILLAS: PLANTILLAS, TAM: TAM, construirIA: construirIA, renderizar: renderizar, docVacio: docVacio, nuevoTexto: nuevoTexto, nuevaForma: nuevaForma, nuevaImagen: nuevaImagen
   };
 })();
 
@@ -1166,6 +1372,37 @@
     '#mm_mksec button.on{border-color:var(--teal,#14b8a6);background:#effcf9;box-shadow:0 0 0 3px rgba(20,184,166,.18)}';
   document.head.appendChild(css);
 
+  var IA_URL = 'https://mimundo-vending.mimundo-154.workers.dev';
+  function iaPedir(ruta, cuerpo) {
+    return fetch(IA_URL + ruta, cuerpo ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': S.token }, body: JSON.stringify(cuerpo) } : { headers: { 'X-Token': S.token } })
+      .then(function (r) { return r.json().catch(function () { return { e: 'El servidor no respondió bien.' }; }); }, function () { throw new Error('Sin conexión con la IA. Probá de nuevo.'); })
+      .then(function (j) { if (!j.ok) throw new Error(j.e || 'No se pudo.'); return j; });
+  }
+  var IA = {
+    diseno: function (b) { return iaPedir('/ia/diseno', b); },
+    imagen: function (p) { return iaPedir('/ia/imagen', { pedido: p }); },
+    orden: function () { return iaPedir('/ia/orden'); },
+    guardarOrden: function (o, ov) { return iaPedir('/ia/orden', { orden: o, ordenVideo: ov }); }
+  };
+  window.mmIA = IA;
+  // la orden fija para videos se suma sola al pedido del «🤖 Video con IA»
+  (function envolverVideo() {
+    if (typeof window.mmVidIA !== 'function') return setTimeout(envolverVideo, 1000);
+    if (window.mmVidIA.__orden) return;
+    var orig = window.mmVidIA;
+    window.mmVidIA = function () {
+      var t = document.getElementById('mmx_via');
+      if (!t || !t.value.trim()) return orig.apply(this, arguments);
+      var args = arguments, self = this, txt = t.value;
+      IA.orden().then(function (r) {
+        if (r.ordenVideo) t.value = txt + '\n\n(Indicaciones fijas del comercio: ' + r.ordenVideo + ')';
+      }).catch(function () { }).then(function () {
+        orig.apply(self, args);
+        setTimeout(function () { t.value = txt; }, 50);
+      });
+    };
+    window.mmVidIA.__orden = 1;
+  })();
   function productos() { try { return (S.tienda && S.tienda.productos) || []; } catch (e) { return []; } }
   function fotoProducto(p) { return api('imagenProducto', S.token, p.ID); }
 
@@ -1203,6 +1440,7 @@
             modo: SEC === 'carteles' ? 'cartel' : 'flyer',
             productos: productos,
             imagenProducto: fotoProducto,
+            ia: IA,
             extraPlantillas: [{ modo: 'flyer', icono: '🏪', n: 'Diseño de la tienda (flyers de productos)', accion: function () { SEC = 'productos'; marketingView(); } }]
           });
         } else {
@@ -1224,5 +1462,4 @@
   }
   instalar();
 })();
-
 </script>
