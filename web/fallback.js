@@ -4,7 +4,7 @@
   try {
     if (/script\.google\.com$|googleusercontent\.com$/.test(location.hostname)) return;
     var g = window.google && google.script && google.script.run;
-    if (!g || g.__mmFb) return;
+    if (!g || g.__mmFb === true) return;
     var APP = 'https://script.google.com/macros/s/AKfycbyPbWqg4NTqhmZvcP4fkMdlTLgRPMF5Z62ftVvuWn86DIdnfPgJDpK3iW5UPcGWkT3J/exec';
     function directo(fn, args, ok, ko, uo) {
       fetch(APP, { method: 'POST', credentials: 'omit', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ __rpc: 1, fn: fn, args: args }) })
