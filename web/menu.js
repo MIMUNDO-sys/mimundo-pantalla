@@ -67,7 +67,7 @@
   }
   function armar() {
     var app = document.getElementById('app'), tabs = app && app.querySelector('.tabs'), pb = document.getElementById('pb');
-    if (!tabs || !pb || !window.S || !S.user || S.user.Rol === 'cliente') return;
+    if (!tabs || !pb || !(typeof S !== "undefined" && S) || !S.user || S.user.Rol === 'cliente') return;
     var L = botones(tabs); if (L.length < 7) return;   // pocas pestañas: se deja como estaba
     estilos();
     var cont = document.getElementById('mmn');
@@ -84,7 +84,7 @@
     }
     if (!tabs.classList.contains('mmn-oculto')) tabs.classList.add('mmn-oculto');
     // ¿qué está abierto?
-    var act = L.find(function (x) { return x.on; }) || L.find(function (x) { return window.S && S.tab && clave(S.tab) === x.k; });
+    var act = L.find(function (x) { return x.on; }) || L.find(function (x) { return (typeof S !== "undefined" && S) && S.tab && clave(S.tab) === x.k; });
     var ab = abiertos(), side = cont.querySelector('#mmn_side'), por = {};
     L.forEach(function (x) { (por[x.g] = por[x.g] || []).push(x); });
     var grupos = GRUPOS.concat([{ id: 'otros', n: '➕ Otras herramientas' }]).filter(function (g) { return por[g.id]; });

@@ -2752,7 +2752,7 @@
   }
   function armar() {
     var app = document.getElementById('app'), tabs = app && app.querySelector('.tabs'), pb = document.getElementById('pb');
-    if (!tabs || !pb || !window.S || !S.user || S.user.Rol === 'cliente') return;
+    if (!tabs || !pb || !(typeof S !== "undefined" && S) || !S.user || S.user.Rol === 'cliente') return;
     var L = botones(tabs); if (L.length < 7) return;   // pocas pestañas: se deja como estaba
     estilos();
     var cont = document.getElementById('mmn');
@@ -2769,7 +2769,7 @@
     }
     if (!tabs.classList.contains('mmn-oculto')) tabs.classList.add('mmn-oculto');
     // ¿qué está abierto?
-    var act = L.find(function (x) { return x.on; }) || L.find(function (x) { return window.S && S.tab && clave(S.tab) === x.k; });
+    var act = L.find(function (x) { return x.on; }) || L.find(function (x) { return (typeof S !== "undefined" && S) && S.tab && clave(S.tab) === x.k; });
     var ab = abiertos(), side = cont.querySelector('#mmn_side'), por = {};
     L.forEach(function (x) { (por[x.g] = por[x.g] || []).push(x); });
     var grupos = GRUPOS.concat([{ id: 'otros', n: '➕ Otras herramientas' }]).filter(function (g) { return por[g.id]; });
@@ -2825,7 +2825,7 @@
   // ---------------- aplicar lo configurado ----------------
   var VIS = { tok: null, d: null, pub: {}, p: null };
   function visLogueado() {
-    if (!window.S || !S.token) return Promise.resolve(null);
+    if (!(typeof S !== "undefined" && S) || !S.token) return Promise.resolve(null);
     if (VIS.tok === S.token && VIS.d) return Promise.resolve(VIS.d);
     if (VIS.tok === S.token && VIS.p) return VIS.p;
     VIS.tok = S.token; VIS.p = call('devVisible', S.token).then(function (d) { VIS.d = d; return d; }).catch(function () { VIS.p = null; return null; });
@@ -2853,7 +2853,7 @@
       var k = clave(b.textContent), o = window.mmDevOculta(k);
       if (o) { if (b.style.display !== 'none') { b.style.display = 'none'; b.setAttribute('data-dev-oculta', '1'); hay = true; } }
       else if (b.getAttribute('data-dev-oculta')) { b.style.display = ''; b.removeAttribute('data-dev-oculta'); }
-      if (o && b.classList.contains('on') && window.S && S.user && S.user.Rol === 'admin' && typeof dbIr === 'function' && typeof TINI !== 'undefined' && S.tab !== TINI) setTimeout(function () { dbIr(TINI); }, 0);
+      if (o && b.classList.contains('on') && (typeof S !== "undefined" && S) && S.user && S.user.Rol === 'admin' && typeof dbIr === 'function' && typeof TINI !== 'undefined' && S.tab !== TINI) setTimeout(function () { dbIr(TINI); }, 0);
     });
     if (hay && typeof window.mmMenuArmar === 'function') window.mmMenuArmar();
   }
@@ -2869,7 +2869,7 @@
   function aplicar() {
     clearTimeout(pend);
     pend = setTimeout(function () {
-      if (!window.S) return;
+      if (!(typeof S !== "undefined" && S)) return;
       var logueadoPanel = S.user && S.user.Rol !== 'cliente' && S.token;
       if (logueadoPanel) visLogueado().then(function (d) { if (!d) return; aplicarPanel(); aplicarNav(d); });
       else visPublico(S.tc || '').then(function (d) { if (d) aplicarNav(d); });
@@ -3086,7 +3086,7 @@
       '<h4 style="margin:14px 0 4px">2. Perfil de cada persona</h4>' +
       (A.usuarios.length ? '<table>' + A.usuarios.map(function (u) {
         var asig = (c.usuarios || {})[u.ID] || '', rolDef = (c.porRol || {})[u.Rol];
-        return '<tr><td><b>' + esc(u.Nombre) + '</b><br><span class="mut" style="font-size:12px">' + esc(u.Usuario || '') + ' · ' + esc((window.ROLES && ROLES[u.Rol]) || u.Rol) + '</span></td><td style="text-align:right"><select data-u="' + esc(u.ID) + '"><option value="">Según su rol' + (rolDef && P[rolDef] ? ' (' + esc(P[rolDef].n) + ')' : '') + '</option>' + ids.map(function (id) { return '<option value="' + esc(id) + '"' + (asig === id ? ' selected' : '') + '>' + esc(P[id].n) + '</option>'; }).join('') + '</select></td></tr>';
+        return '<tr><td><b>' + esc(u.Nombre) + '</b><br><span class="mut" style="font-size:12px">' + esc(u.Usuario || '') + ' · ' + esc((typeof ROLES !== "undefined" && ROLES[u.Rol]) || u.Rol) + '</span></td><td style="text-align:right"><select data-u="' + esc(u.ID) + '"><option value="">Según su rol' + (rolDef && P[rolDef] ? ' (' + esc(P[rolDef].n) + ')' : '') + '</option>' + ids.map(function (id) { return '<option value="' + esc(id) + '"' + (asig === id ? ' selected' : '') + '>' + esc(P[id].n) + '</option>'; }).join('') + '</select></td></tr>';
       }).join('') + '</table>' : '<p class="mut">Todavía no tenés personas en tu equipo. Agregalas en ⚙️ Mi tienda › Equipo.</p>') +
       '<h4 style="margin:14px 0 4px">3. Perfil por defecto de cada rol</h4><div class="row" style="flex-wrap:wrap;gap:8px">' +
       [['vendedor', 'Vendedor'], ['delivery', 'Repartidor'], ['empleado', 'Empleado']].map(function (r) { return '<div class="fld" style="flex:1;min-width:160px"><label>' + r[1] + '</label><select data-r="' + r[0] + '"><option value="">Sin limitar</option>' + ids.map(function (id) { return '<option value="' + esc(id) + '"' + ((c.porRol || {})[r[0]] === id ? ' selected' : '') + '>' + esc(P[id].n) + '</option>'; }).join('') + '</select></div>'; }).join('') + '</div>' +
