@@ -67,6 +67,7 @@
   // ---------- compartir la app ----------
   window.vpCompartirApp = function () {
     rpc('vpAppLink', tk()).then(function (l) {
+      try { if (S.tienda && S.tienda.empresa && S.tienda.empresa.nombre && !S.tc) l.tienda = S.tienda.empresa.nombre; } catch (e) { }
       var txt = '📲 ¡Te invito a la app de ' + l.tienda + '! Mirá precios y ofertas 🔥, hacé tu pedido cuando quieras, repetí tu último pedido en un toque y recibí avisos de promociones.\n\nInstalala desde acá: ' + l.web + '\n\n🤖 Android (descarga directa): ' + l.apk;
       var x = ov('<h3>📲 Compartí la app con tus clientes</h3><p class="mut" style="margin-top:0">Con el link se instala en Android y iPhone. Para Android también tenés la descarga directa de la app.</p>'
         + '<label>Link de la app</label><input readonly value="' + esc(l.web) + '"><label>Descarga Android (APK)</label><input readonly value="' + esc(l.apk) + '">'

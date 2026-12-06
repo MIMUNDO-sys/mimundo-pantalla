@@ -75,7 +75,8 @@ function vpInicio(tok) {
     ID: p.ID, Codigo: p.Codigo, Nombre: p.Nombre, Tipo: p.Tipo, Categoria: p.Categoria, Descripcion: String(p.Descripcion || '').slice(0, 160),
     PrecioUnidad: num_(p.PrecioUnidad), PrecioBulto: num_(p.PrecioBulto), UnidadesBulto: num_(p.UnidadesBulto), Stock: p.Stock === '' || p.Stock == null ? '' : num_(p.Stock), Imagen: p.Imagen
   }));
-  const top = {}; rows_(sh_('Detalle')).slice(-2000).forEach(d => { top[d.ProductoID] = (top[d.ProductoID] || 0) + 1; });
+  const ck = 'VP_TOP_' + vpTid_(), cc = CacheService.getScriptCache(); let top = null; try { top = JSON.parse(cc.get(ck) || 'null'); } catch (e) { }
+  if (!top) { top = {}; rows_(sh_('Detalle')).slice(-2000).forEach(d => { top[d.ProductoID] = (top[d.ProductoID] || 0) + 1; }); try { cc.put(ck, JSON.stringify(top), 900); } catch (e) { } }
   return {
     yo: { rol: u.Rol, nombre: u.Nombre || u.Usuario },
     clientes: cl.filter(c => String(c.Estado || '').toLowerCase() !== 'inactivo').map(c => ({ ID: c.ID, Nombre: c.Nombre, Telefono: c.Telefono, Direccion: c.Direccion, Notas: String(c.Notas || '').slice(0, 200), ubic: c.Lat !== '' && c.Lat != null && c.Lng !== '' && c.Lng != null })),
