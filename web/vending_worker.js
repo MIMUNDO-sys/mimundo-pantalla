@@ -451,7 +451,7 @@ async function textoIA(env, sistema, usuario, imagenes) {
   return r && (r.response !== undefined ? r.response : r);
 }
 async function imagenIA(env, prompt, semilla) {
-  const r = await env.AI.run(IA_IMAGEN, { prompt: String(prompt).slice(0, 1800), steps: 6, seed: semilla || Math.floor(Math.random() * 1e9) });
+  const r = await env.AI.run(IA_IMAGEN, { prompt: String(prompt).slice(0, 1800), steps: 6 });
   if (!r || !r.image) throw new Error('No se pudo crear la imagen.');
   return 'data:image/jpeg;base64,' + r.image;
 }
@@ -466,7 +466,7 @@ async function rutaIA(req, env, p) {
   try {
     if (!env.AI) throw new Error('La IA todavía no está conectada en el servidor.');
     await tablasIA(env);
-    if (p === '/ia/_diag_7f3k') { const out = {}; try { out.img = (await imagenIA(env, 'christmas basket with panettone, advertising photo')).slice(0, 40); } catch (e) { out.img = 'ERR ' + e.message; } try { out.tend = (await tendenciasAR()).slice(0, 5); } catch (e) { out.tend = 'ERR ' + e.message; } try { const r = await guionIA(env, '_diag_', { pedido: 'Ofertas de Navidad: pan dulce a $ 5.000', n: 2, imagenes: false }); out.guion = JSON.stringify(r).slice(0, 300); } catch (e) { out.guion = 'ERR ' + e.message; } return jsonIA(req, out); }
+    if (p === '/ia/_diag_7f3k') { const out = {}; try { out.img = (await imagenIA(env, 'christmas basket with panettone, advertising photo')).slice(0, 40); } catch (e) { out.img = 'ERR ' + e.message; } return jsonIA(req, out); }
     const u = await usuarioIA(env, req);
     if (p === '/ia/orden' && req.method === 'GET') {
       const r = await sql(env, 'SELECT orden, orden_video FROM ia_orden WHERE usuario = $1', [u]);
@@ -507,7 +507,7 @@ async function disenoIA(env, u, b) {
   const r = await sql(env, 'SELECT orden FROM ia_orden WHERE usuario = $1', [u]);
   const orden = String(b.orden != null ? b.orden : (r[0] ? r[0].orden : '')).slice(0, 1500);
   const sistema = `Sos diseñador gráfico de comercios minoristas en Argentina. Armás ${modo === 'cartel' ? 'carteles de ofertas para imprimir y pegar en el local' : 'flyers para redes sociales (Instagram, Facebook, WhatsApp)'}.
-Hoy es ${hoyAR()}. Escribí en español rioplatense, corto y vendedor, con ortografía perfecta. No inventes precios: usá solo los que diga el pedido; si no hay precio, dejá "precio" vacío.
+Hoy es ${hoyAR()}. Escribí en español rioplatense, corto y vendedor, con ortografía perfecta. No inventes precios, direcciones ni teléfonos: usá solo los que digan el pedido o los datos fijos; si no hay precio, dejá "precio" vacío.
 ${orden ? 'INDICACIONES FIJAS DEL COMERCIO (respetalas siempre): ' + orden : ''}
 Devolvé SOLO un JSON válido, sin texto antes ni después, con esta forma:
 {"propuestas":[{"nombre":"nombre corto del estilo","estilo":"impacto|elegante|fresco|minimal|festivo","colores":{"fondo":"#rrggbb","fondo2":"#rrggbb o vacío","acento":"#rrggbb","texto":"#rrggbb","textoAcento":"#rrggbb"},"fuenteTitulo":"Anton|Bebas Neue|Montserrat|Poppins|Oswald|Pacifico|Lobster","textos":{"titulo":"máx 4 palabras","subtitulo":"máx 12 palabras","destacado":"lo que va en grande dentro de un sello: 2x1, 3x2, -30%, NUEVO, GRATIS o vacío","producto":"nombre del producto o vacío","precio":"$ 1.234 o vacío","precioAntes":"precio anterior o vacío","pie":"vigencia, condiciones, dirección o redes; máx 14 palabras"},"emoji":"un emoji o vacío","imagenFondo":"prompt en inglés para una foto o ilustración de fondo, sin texto"}],"consejo":"un consejo corto para publicarlo o usarlo"}
@@ -545,6 +545,7 @@ async function ideasIA(env, u, b) {
 Proponés ideas de publicaciones y promociones concretas, realistas y vendedoras, en español rioplatense (vos).
 ${orden ? 'Datos fijos del comercio (respetalos siempre): ' + orden : ''}
 Devolvé SOLO JSON válido: {"ideas":[{"titulo":"...","porque":"...","pedido":"...","tipo":"flyer|cartel|video","cuando":"..."}]}
+- Nunca inventes direcciones, teléfonos, nombres de comercio ni precios que no estén en el pedido o en los datos fijos.
 - 6 ideas variadas: aprovechá las próximas fechas, la estación y, si alguna tendencia sirve para un comercio, usala con buen gusto (nunca tragedias, política ni temas sensibles).
 - "titulo": corto (máx 8 palabras). "porque": 1 oración que explica por qué funciona ahora. "cuando": cuándo publicarla (ej. "Viernes a la tarde").
 - "pedido": instrucción completa para que otra IA arme el flyer, cartel o video (producto o rubro, oferta concreta, tono). Máx 40 palabras.
@@ -573,6 +574,7 @@ Escribís en español rioplatense, con frases cortas y vendedoras.
 ${orden ? 'Datos fijos del comercio (respetalos siempre): ' + orden : ''}
 Devolvé SOLO JSON válido: {"estilo":"limpio|dinamico|oferta|elegante","escenas":[{"titulo":"...","texto":"...","emoji":"...","duracion":3.5,"imagen":"..."}]}
 - Exactamente ${n} escenas. La primera engancha, las del medio muestran productos u ofertas con precio si lo hay, la última invita a venir o pedir (con dirección o WhatsApp si están en los datos fijos).
+- Nunca inventes direcciones, teléfonos, nombres de comercio ni precios que no estén en el pedido o en los datos fijos.
 - "titulo": máx 5 palabras. "texto": máx 12 palabras (puede ir vacío). "emoji": 1 emoji o vacío. "duracion": entre 2.5 y 5 segundos.
 - "imagen": descripción EN INGLÉS de una foto para esa escena (producto o ambiente, fotografía publicitaria, sin texto ni letras).
 - "estilo": oferta para promociones de precio, elegante para regalos o productos finos, dinamico para lanzamientos, limpio para lo demás.`;
