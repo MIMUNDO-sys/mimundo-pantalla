@@ -136,10 +136,12 @@
         clearInterval(iv);
         try {
           if ((S.tc || '') !== (u.tc || '')) return fin();
-          if (u.v === 'panel' && S.user && S.user.Rol !== 'cliente') { var T = (typeof TABS !== 'undefined' && TABS[S.user.Rol]) || []; if (u.tab && T.indexOf(u.tab) >= 0) S.tab = u.tab; go('panel'); }
+          if (u.v === 'panel' && S.user && S.user.Rol !== 'cliente') { var T = (typeof TABS !== 'undefined' && TABS[S.user.Rol]) || []; if (u.tab && T.indexOf(u.tab) >= 0) S.tab = u.tab; go('panel');
+            var fijar = function () { try { if (S.view === 'panel' && u.tab && T.indexOf(u.tab) >= 0 && S.tab !== u.tab) { S.tab = u.tab; panel(); } } catch (e) { } };
+            setTimeout(fijar, 400); setTimeout(fijar, 1200); setTimeout(fijar, 2500); }
           else if (['acc', 'msg', 'mapa'].indexOf(u.v) >= 0 && S.user) go(u.v);
         } catch (e) { }
-        setTimeout(fin, 800);
+        setTimeout(fin, 3000);
       } else if (n > 40) { clearInterval(iv); fin(); }
     }, 250);
   }
