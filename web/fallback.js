@@ -6,6 +6,7 @@
     var g = window.google && google.script && google.script.run;
     if (!g || g.__mmFb === true) return;
     var APP = 'https://script.google.com/macros/s/AKfycbyPbWqg4NTqhmZvcP4fkMdlTLgRPMF5Z62ftVvuWn86DIdnfPgJDpK3iW5UPcGWkT3J/exec';
+    var DIRECTO = /^(duenoRecuperar|recuperarClaveSolicitar|recuperarClaveConfirmar)$/;
     function directo(fn, args, ok, ko, uo) {
       fetch(APP, { method: 'POST', credentials: 'omit', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ __rpc: 1, fn: fn, args: args }) })
         .then(function (r) { return r.json(); })
@@ -22,6 +23,8 @@
           if (typeof k !== 'string' || k === 'then') return undefined;
           return function () {
             var a = Array.prototype.slice.call(arguments), r = g;
+            // recuperar contraseña: todo el trámite en Apps Script (el código se guarda y se verifica en el mismo lugar)
+            if (DIRECTO.test(k) || (k === 'publicoT' && DIRECTO.test(String(a[1] || '')))) return directo(k, a, ok, ko, uo);
             if (ok) r = r.withSuccessHandler(ok);
             r = r.withFailureHandler(function (e, u) {
               if (e && /Funci[oó]n no disponible\.?$/.test(String(e.message || e))) return directo(k, a, ok, ko, uo);
