@@ -479,6 +479,7 @@ async function rutaIA(req, env, p) {
       return jsonIA(req, { ok: 1 });
     }
     if (p === '/ia/diseno' && req.method === 'POST') return jsonIA(req, await disenoIA(env, u, await req.json()));
+    if (p === '/ia/ideas' && req.method === 'POST') return jsonIA(req, await ideasIA(env, u, await req.json()));
     if (p === '/ia/imagen' && req.method === 'POST') {
       const b = await req.json();
       const pedido = String(b.pedido || '').trim();
@@ -518,4 +519,40 @@ Hacé exactamente 3 propuestas bien distintas entre sí (colores, estilo y fuent
     }));
   }
   return { ok: 1, propuestas: props, consejo: String(res.consejo || '').slice(0, 300) };
+}
+
+// ---------- Ideas de contenido: fechas, estación y lo que se busca hoy en Argentina ----------
+async function tendenciasAR() {
+  try {
+    const r = await fetch('https://trends.google.com/trending/rss?geo=AR', { headers: { 'User-Agent': 'Mozilla/5.0' }, cf: { cacheTtl: 3600, cacheEverything: true } });
+    if (!r.ok) return [];
+    const x = await r.text();
+    const t = [...x.matchAll(/<item>[\s\S]*?<title>([\s\S]*?)<\/title>/g)].map(m => m[1].replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim());
+    return t.filter(Boolean).slice(0, 20);
+  } catch (e) { return []; }
+}
+async function ideasIA(env, u, b) {
+  await contarUso(env, u, 1);
+  const r = await sql(env, 'SELECT orden FROM ia_orden WHERE usuario = $1', [u]);
+  const orden = r[0] ? String(r[0].orden || '').slice(0, 1200) : '';
+  const tend = await tendenciasAR();
+  const fechas = (Array.isArray(b.fechas) ? b.fechas : []).slice(0, 12).map(f => String(f.fecha || '') + ' ' + String(f.nombre || '').slice(0, 80)).join('\n');
+  const extra = String(b.pedido || '').slice(0, 500);
+  const sistema = `Sos un especialista en marketing para comercios de barrio de Argentina (almacenes, supermercados, tiendas). Hoy es ${hoyAR()}. Estación: ${String(b.estacion || '')}.
+Proponés ideas de publicaciones y promociones concretas, realistas y vendedoras, en español rioplatense (vos).
+${orden ? 'Datos fijos del comercio (respetalos siempre): ' + orden : ''}
+Devolvé SOLO JSON válido: {"ideas":[{"titulo":"...","porque":"...","pedido":"...","tipo":"flyer|cartel|video","cuando":"..."}]}
+- 6 ideas variadas: aprovechá las próximas fechas, la estación y, si alguna tendencia sirve para un comercio, usala con buen gusto (nunca tragedias, política ni temas sensibles).
+- "titulo": corto (máx 8 palabras). "porque": 1 oración que explica por qué funciona ahora. "cuando": cuándo publicarla (ej. "Viernes a la tarde").
+- "pedido": instrucción completa para que otra IA arme el flyer, cartel o video (producto o rubro, oferta concreta, tono). Máx 40 palabras.
+- "tipo": flyer para redes, cartel para imprimir en el local, video para estados/reels.`;
+  const usuario = `Próximas fechas:\n${fechas || '(sin datos)'}\n\nLo más buscado hoy en Argentina (Google): ${tend.length ? tend.join(', ') : '(no disponible)'}${extra ? '\n\nPedido del comercio: ' + extra : ''}`;
+  const t = await textoIA(env, sistema, usuario);
+  const j = sacarJSON(t);
+  const ideas = (Array.isArray(j.ideas) ? j.ideas : []).slice(0, 8).map(i => ({
+    titulo: String(i.titulo || '').slice(0, 90), porque: String(i.porque || '').slice(0, 240), pedido: String(i.pedido || '').slice(0, 400),
+    tipo: ['flyer', 'cartel', 'video'].includes(i.tipo) ? i.tipo : 'flyer', cuando: String(i.cuando || '').slice(0, 60)
+  })).filter(i => i.titulo && i.pedido);
+  if (!ideas.length) throw new Error('La IA no devolvió ideas. Probá de nuevo.');
+  return { ok: 1, ideas, tendencias: tend.slice(0, 12) };
 }

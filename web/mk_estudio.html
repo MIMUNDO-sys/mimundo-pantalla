@@ -482,6 +482,7 @@
     else if (!E.op.sinAuto) { try { auto = JSON.parse(localStorage.getItem('mm_est_auto_' + E.modo) || 'null'); } catch (e) { } }
     if (auto && auto.els) E.cargar(auto, true); else E.ajustarVista();
     E.mostrarPanel();
+    if (E.op.pedidoIA && E.op.ia) setTimeout(function () { E.abrirIA(E.op.pedidoIA); }, 350);
   }
 
   Editor.prototype.cargar = function (doc, sinHist) {
@@ -916,7 +917,7 @@
     return d;
   }
 
-  Editor.prototype.abrirIA = function () {
+  Editor.prototype.abrirIA = function (inicial) {
     var E = this, ia = E.op.ia, d = E.doc;
     var t = TAM[E.modo].find(function (x) { return x.id === d.tam; }) || { id: d.tam, w: d.w, h: d.h, mm: d.mm };
     E._iaFotos = E._iaFotos || [];
@@ -1019,6 +1020,7 @@
       }).catch(function (e) { resi.innerHTML = '<p style="color:#be123c">⚠️ ' + esc(e.message || 'No se pudo.') + '</p>'; })
         .then(function () { b.disabled = false; });
     };
+    if (inicial) q.value = inicial;
     setTimeout(function () { q.focus(); }, 60);
   };
   function achicar(src, max) {
@@ -1350,6 +1352,153 @@
 })();
 
 /* =====================================================================
+   💡 Ideas y fechas: calendario comercial argentino, estación del año
+   e ideas con IA (usa lo más buscado hoy en Argentina en Google).
+   window.mmIdeas.render(cont, { ia, accion(tipo, texto) })
+   ===================================================================== */
+(function () {
+  if (window.mmIdeas) return;
+  var MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  var DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function pascua(y) {
+    var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+      h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+      mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(y, mes - 1, dia);
+  }
+  function enesimo(y, mes, diaSem, n) { var d = new Date(y, mes, 1), off = (diaSem - d.getDay() + 7) % 7; return new Date(y, mes, 1 + off + 7 * (n - 1)); }
+  function mas(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+  // [día, mes(1-12), nombre, idea, tipo, feriado, nota]
+  var FIJAS = [
+    [1, 1, 'Año Nuevo', 'Horario especial del 1° y promo para la resaca: gaseosas, agua y sándwiches de miga.', 'flyer', 1],
+    [6, 1, 'Día de Reyes', 'Juguetes, golosinas y pasto para los camellos: armá un combo para los chicos.', 'flyer'],
+    [14, 2, 'San Valentín', 'Combo para dos: vino + chocolates + picada. Cartel con corazones en la caja.', 'flyer'],
+    [8, 3, 'Día de la Mujer', 'Saludo especial y una promo en flores, bombones o cuidado personal.', 'flyer'],
+    [24, 3, 'Día de la Memoria', 'Avisá el horario del feriado con anticipación.', 'flyer', 1],
+    [2, 4, 'Día de Malvinas', 'Avisá el horario del feriado.', 'flyer', 1],
+    [1, 5, 'Día del Trabajador', 'Feriado largo: promo asado (carne + carbón + bebida) y horario especial.', 'flyer', 1],
+    [25, 5, 'Revolución de Mayo', 'Locro, empanadas y pastelitos: combo patrio con ingredientes.', 'cartel', 1],
+    [17, 6, 'Paso a la Inmortalidad de Güemes', 'Horario del feriado (puede trasladarse).', 'flyer', 1, 'feriado trasladable'],
+    [20, 6, 'Día de la Bandera', 'Promo celeste y blanca + horario del feriado.', 'flyer', 1],
+    [30, 6, 'Medio aguinaldo', 'La gente cobra: buen momento para ofertas en cantidad y combos grandes.', 'cartel'],
+    [9, 7, 'Día de la Independencia', 'Locro y pastelitos, combo patrio y horario del feriado.', 'cartel', 1],
+    [20, 7, 'Día del Amigo', 'Combos para juntadas: picada, pizzas, bebidas y helado.', 'flyer'],
+    [1, 8, 'Día de la Pachamama', 'Caña con ruda y ofrenda a la tierra: ideal para el NOA.', 'flyer'],
+    [17, 8, 'Paso a la Inmortalidad de San Martín', 'Horario del feriado (puede trasladarse).', 'flyer', 1, 'feriado trasladable'],
+    [11, 9, 'Día del Maestro', 'Regalitos para la seño: bombones, tazas, flores.', 'flyer'],
+    [21, 9, 'Día de la Primavera y del Estudiante', 'Picnic: bebidas, galletitas, sándwiches y helado.', 'flyer'],
+    [26, 9, 'Día del Empleado de Comercio', 'Avisá si cerrás o cambiás el horario.', 'flyer'],
+    [12, 10, 'Día de la Diversidad Cultural', 'Horario del feriado (puede trasladarse).', 'flyer', 1, 'feriado trasladable'],
+    [31, 10, 'Halloween', 'Golosinas sueltas y por bolsa para los chicos que piden dulces.', 'flyer'],
+    [10, 11, 'Día de la Tradición', 'Mate, yerba, facturas y tortas fritas: promo criolla.', 'cartel'],
+    [20, 11, 'Día de la Soberanía Nacional', 'Horario del feriado (puede trasladarse).', 'flyer', 1, 'feriado trasladable'],
+    [8, 12, 'Inmaculada Concepción', 'Se arma el arbolito: decoración, luces y pan dulce.', 'flyer', 1],
+    [18, 12, 'Cobro del aguinaldo', 'Gente con plata para las fiestas: canastas navideñas y combos.', 'cartel'],
+    [24, 12, 'Nochebuena', 'Canastas, sidra, pan dulce, turrón y garrapiñada. Horario del 24.', 'cartel'],
+    [25, 12, 'Navidad', 'Saludo de Navidad y horario del 25.', 'flyer', 1],
+    [31, 12, 'Fin de año', 'Bebidas frías, hielo y todo para la mesa del 31. Horario especial.', 'cartel']
+  ];
+  function fechasDe(y) {
+    var L = FIJAS.map(function (f) { return { d: new Date(y, f[1] - 1, f[0]), n: f[2], idea: f[3], tipo: f[4], fer: !!f[5], nota: f[6] || '' }; });
+    var p = pascua(y);
+    L.push({ d: mas(p, -48), n: 'Carnaval', idea: 'Espuma, bombitas y papel picado; avisá el horario de los feriados.', tipo: 'flyer', fer: true });
+    L.push({ d: mas(p, -47), n: 'Carnaval (martes)', idea: 'Último día del fin de semana largo: promo de bebidas.', tipo: 'flyer', fer: true });
+    L.push({ d: mas(p, -3), n: 'Jueves Santo', idea: 'Pescados, roscas de Pascua y horario de Semana Santa.', tipo: 'cartel' });
+    L.push({ d: mas(p, -2), n: 'Viernes Santo', idea: 'Feriado: atún, pescado y pastas. Avisá el horario.', tipo: 'flyer', fer: true });
+    L.push({ d: p, n: 'Pascuas', idea: 'Huevos de Pascua y roscas: hacé un cartel con precios.', tipo: 'cartel' });
+    L.push({ d: enesimo(y, 5, 0, 3), n: 'Día del Padre', idea: 'Regalos para papá: fernet, vino, parrilla, accesorios. Combo asado.', tipo: 'flyer' });
+    L.push({ d: enesimo(y, 7, 0, 3), n: 'Día de las Infancias', idea: 'Juguetes, golosinas y combos para chicos.', tipo: 'flyer' });
+    L.push({ d: enesimo(y, 9, 0, 3), n: 'Día de la Madre', idea: 'Flores, bombones, perfumes y desayuno para mamá.', tipo: 'flyer' });
+    L.push({ d: mas(enesimo(y, 10, 4, 4), 1), n: 'Black Friday', idea: 'Un día de ofertas fuertes: elegí 5 productos estrella con descuento.', tipo: 'cartel' });
+    L.push({ d: enesimo(y, 4, 1, 2), n: 'Hot Sale (aprox.)', idea: 'Semana de descuentos online: sumate con ofertas en la tienda.', tipo: 'flyer', nota: 'fecha aproximada, confirmá la oficial' });
+    L.push({ d: enesimo(y, 10, 1, 1), n: 'CyberMonday (aprox.)', idea: 'Descuentos online por 3 días: pedidos por la tienda en línea.', tipo: 'flyer', nota: 'fecha aproximada, confirmá la oficial' });
+    L.push({ d: new Date(y, 1, 15), n: 'Vuelta a clases', idea: 'Útiles, mochilas, galletitas y jugos para la merienda escolar.', tipo: 'cartel', nota: 'según la provincia' });
+    return L;
+  }
+  function estacion(d) {
+    var m = d.getMonth() + 1, x = m * 100 + d.getDate();
+    if (x >= 1221 || x < 321) return { n: 'Verano', e: '☀️', tips: ['Bebidas bien frías, hielo y helados', 'Protector solar, repelente y pileta', 'Ensaladas, frutas y verduras de estación', 'Todo para el asado y la pileta del finde'] };
+    if (x < 621) return { n: 'Otoño', e: '🍂', tips: ['Vuelta a la rutina: desayunos y meriendas', 'Guisos, sopas y legumbres', 'Yerba, café y galletitas', 'Primeros abrigos y paraguas'] };
+    if (x < 921) return { n: 'Invierno', e: '❄️', tips: ['Locro, guisos, sopas y polenta', 'Chocolate, café y yerba', 'Vacaciones de invierno: juegos y golosinas', 'Garrafas, leña y estufas'] };
+    return { n: 'Primavera', e: '🌸', tips: ['Picnic: sándwiches, jugos y galletitas', 'Plantas, semillas y jardín', 'Limpieza a fondo de la casa', 'Ropa liviana y primeras salidas'] };
+  }
+  function proximas(dias) {
+    var hoy = new Date(); hoy = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+    var fin = mas(hoy, dias), y = hoy.getFullYear();
+    return fechasDe(y).concat(fechasDe(y + 1)).filter(function (f) { return f.d >= hoy && f.d <= fin; })
+      .sort(function (a, b) { return a.d - b.d; })
+      .map(function (f) { f.falta = Math.round((f.d - hoy) / 864e5); return f; });
+  }
+  function cuando(f) { return f.falta === 0 ? '¡Hoy!' : f.falta === 1 ? 'Mañana' : 'En ' + f.falta + ' días'; }
+  var ICO = { flyer: '🎨 Flyer', cartel: '🏷️ Cartel', video: '🎬 Video' };
+
+  var css = '.mmi h3{margin:0;color:var(--navy,#0f172a)}.mmi .mut{color:#64748b}' +
+    '.mmi-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:12px}' +
+    '.mmi-box{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:14px}' +
+    '.mmi-est{background:linear-gradient(135deg,#fef3c7,#e0f2fe)}' +
+    '.mmi-est ul{margin:6px 0 0;padding-left:18px}.mmi-est li{margin:3px 0}' +
+    '.mmi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;margin-top:10px}' +
+    '.mmi-c{border:1px solid #e2e8f0;border-radius:14px;padding:12px;background:#fff;display:flex;flex-direction:column;gap:6px}' +
+    '.mmi-c.pronto{border-color:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.15)}' +
+    '.mmi-f{display:flex;gap:8px;align-items:center}.mmi-cal{flex:0 0 52px;text-align:center;border-radius:10px;background:#0f172a;color:#fff;padding:4px 0;line-height:1.1}.mmi-cal b{display:block;font-size:20px}.mmi-cal span{font-size:11px;text-transform:uppercase}' +
+    '.mmi-chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#334155;margin-right:4px}.mmi-chip.fer{background:#dcfce7;color:#166534}.mmi-chip.hoy{background:#fef3c7;color:#92400e}' +
+    '.mmi-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}.mmi-acts button{flex:1 1 auto;border:1px solid #cbd5e1;background:#f8fafc;border-radius:10px;padding:7px 8px;font:inherit;font-size:13px;cursor:pointer}.mmi-acts button:hover{background:#eef2ff}.mmi-acts button.p{background:#0f172a;color:#fff;border-color:#0f172a}' +
+    '.mmi-ia{background:linear-gradient(135deg,#7c3aed,#0ea5e9);color:#fff;border:0;border-radius:12px;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer}.mmi-ia:disabled{opacity:.6}' +
+    '.mmi-tend{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.mmi-tend span{font-size:12px;background:#fff;border:1px solid #e2e8f0;border-radius:999px;padding:3px 9px}' +
+    '.mmi input.mmi-q{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:10px;padding:9px;font:inherit;margin:8px 0}';
+  function estilos() { if (document.getElementById('mmi_css')) return; var s = document.createElement('style'); s.id = 'mmi_css'; s.textContent = css; document.head.appendChild(s); }
+
+  var ULT = null; // últimas ideas de IA (se guardan en el día)
+  try { var g = JSON.parse(localStorage.getItem('mm_ideas_ia') || 'null'); if (g && g.dia === new Date().toDateString()) ULT = g; } catch (e) { }
+
+  function botones(tipo, pedido) {
+    var orden = [tipo].concat(['flyer', 'cartel', 'video'].filter(function (t) { return t !== tipo; }));
+    return '<div class="mmi-acts">' + orden.map(function (t, i) { return '<button type="button" class="' + (i === 0 ? 'p' : '') + '" data-t="' + t + '" data-q="' + esc(pedido) + '">' + ICO[t] + '</button>'; }).join('') + '</div>';
+  }
+  function render(cont, op) {
+    estilos();
+    var hoy = new Date(), est = estacion(hoy), L = proximas(75);
+    var html = '<div class="mmi">' +
+      '<div class="mmi-top"><div class="mmi-box mmi-est"><h3>' + est.e + ' Es ' + est.n.toLowerCase() + '</h3><p class="mut" style="margin:4px 0 0">Hoy es ' + DIA[hoy.getDay()] + ' ' + hoy.getDate() + ' de ' + MES[hoy.getMonth()] + '. Lo que más se mueve en esta época:</p><ul>' + est.tips.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>' +
+      '<div class="mmi-box"><h3>🤖 Ideas para hoy con IA</h3><p class="mut" style="margin:4px 0 0">Mira tus próximas fechas, la estación y lo más buscado hoy en Argentina, y te propone 6 publicaciones listas para armar.</p>' +
+      '<input class="mmi-q" data-q placeholder="Opcional: contale algo (ej: tengo mucho stock de gaseosas, quiero vender más fiambre)">' +
+      '<button type="button" class="mmi-ia" data-ia>✨ Darme ideas</button><div data-iares></div></div></div>' +
+      '<div class="mmi-box"><h3>📅 Próximas fechas para vender más</h3><p class="mut" style="margin:4px 0 0">Conviene publicar entre 3 y 7 días antes. Tocá un botón y se abre el editor con la idea lista para crear con IA.</p><div class="mmi-grid">' +
+      L.map(function (f) {
+        var pedido = f.n + ': ' + f.idea;
+        return '<div class="mmi-c' + (f.falta <= 7 ? ' pronto' : '') + '"><div class="mmi-f"><div class="mmi-cal"><b>' + f.d.getDate() + '</b><span>' + MES[f.d.getMonth()].slice(0, 3) + '</span></div><div><b>' + esc(f.n) + '</b><div><span class="mmi-chip' + (f.falta <= 7 ? ' hoy' : '') + '">' + cuando(f) + '</span>' + (f.fer ? '<span class="mmi-chip fer">Feriado</span>' : '') + (f.nota ? '<span class="mmi-chip">' + esc(f.nota) + '</span>' : '') + '</div></div></div>' +
+          '<div style="font-size:14px">' + esc(f.idea) + '</div>' + botones(f.tipo, pedido) + '</div>';
+      }).join('') + '</div></div></div>';
+    cont.innerHTML = html;
+    var res = cont.querySelector('[data-iares]');
+    function pintarIA(r) {
+      res.innerHTML = (r.tendencias && r.tendencias.length ? '<p class="mut" style="margin:10px 0 0;font-size:12px">🔥 Lo más buscado hoy en Argentina (Google):</p><div class="mmi-tend">' + r.tendencias.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
+        '<div class="mmi-grid">' + r.ideas.map(function (i) {
+          return '<div class="mmi-c"><b>' + esc(i.titulo) + '</b><div style="font-size:13px" class="mut">' + esc(i.porque) + '</div>' + (i.cuando ? '<div><span class="mmi-chip">🕒 ' + esc(i.cuando) + '</span></div>' : '') + botones(i.tipo, i.pedido) + '</div>';
+        }).join('') + '</div>';
+    }
+    if (ULT) pintarIA(ULT);
+    cont.querySelector('[data-ia]').onclick = function () {
+      var b = this; if (!op.ia || !op.ia.ideas) return;
+      b.disabled = true; res.innerHTML = '<p class="mut" style="text-align:center;padding:14px">🤖 Pensando ideas…</p>';
+      var fechas = L.slice(0, 10).map(function (f) { return { fecha: f.d.getDate() + ' de ' + MES[f.d.getMonth()], nombre: f.n }; });
+      op.ia.ideas({ fechas: fechas, estacion: est.n, pedido: cont.querySelector('[data-q]').value.trim() }).then(function (r) {
+        ULT = { dia: new Date().toDateString(), ideas: r.ideas, tendencias: r.tendencias };
+        try { localStorage.setItem('mm_ideas_ia', JSON.stringify(ULT)); } catch (e) { }
+        pintarIA(ULT);
+      }).catch(function (e) { res.innerHTML = '<p style="color:#be123c">⚠️ ' + esc(e.message) + '</p>'; })
+        .then(function () { b.disabled = false; });
+    };
+    cont.addEventListener('click', function (e) {
+      var x = e.target.closest && e.target.closest('.mmi-acts button'); if (!x) return;
+      op.accion(x.getAttribute('data-t'), x.getAttribute('data-q'));
+    });
+  }
+  window.mmIdeas = { render: render, proximas: proximas, estacion: estacion };
+})();
+
+/* =====================================================================
    Marketing ordenado en secciones:
    🎨 Diseñar flyer (hoja en blanco, control total) · 🏷️ Carteles de ofertas
    · 📦 Flyers de productos (el diseño de la tienda de siempre) · 🎬 Videos
@@ -1357,6 +1506,7 @@
 (function () {
   if (window.__mmMkSec) return; window.__mmMkSec = 1;
   var SECS = [
+    ['ideas', '💡 Ideas y fechas', 'Qué publicar: fechas, estación y lo que se busca hoy, con IA.'],
     ['estudio', '🎨 Diseñar flyer', 'Hoja en blanco: agregá textos, fotos, formas y fondo. Todo se mueve y se borra.'],
     ['carteles', '🏷️ Carteles de ofertas', '2x1, 3x2, descuentos, regalos… para imprimir en A4, oficio y más.'],
     ['productos', '📦 Flyers de productos', 'El diseño de la tienda: un flyer por producto, en un clic.'],
@@ -1364,7 +1514,12 @@
   ];
   var SEC = 'estudio';
   try { SEC = localStorage.getItem('mm_mk_sec') || 'estudio'; } catch (e) { }
-  var dibujando = false;
+  var dibujando = false, PEDIDO = '';
+  function ponerVideo(txt, n) {
+    var t = document.getElementById('mmx_via');
+    if (t) { t.value = txt; t.scrollIntoView({ block: 'center' }); t.focus(); return; }
+    if ((n || 0) < 20) setTimeout(function () { ponerVideo(txt, (n || 0) + 1); }, 300);
+  }
 
   var css = document.createElement('style');
   css.textContent = '#mm_mksec{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}' +
@@ -1383,7 +1538,8 @@
     diseno: function (b) { return iaPedir('/ia/diseno', b); },
     imagen: function (p) { return iaPedir('/ia/imagen', { pedido: p }); },
     orden: function () { return iaPedir('/ia/orden'); },
-    guardarOrden: function (o, ov) { return iaPedir('/ia/orden', { orden: o, ordenVideo: ov }); }
+    guardarOrden: function (o, ov) { return iaPedir('/ia/orden', { orden: o, ordenVideo: ov }); },
+    ideas: function (b) { return iaPedir('/ia/ideas', b); }
   };
   window.mmIA = IA;
   // la orden fija para videos se suma sola al pedido del «🤖 Video con IA»
@@ -1434,7 +1590,19 @@
       try {
         barra();
         var pb = document.getElementById('pb');
-        if (SEC === 'estudio' || SEC === 'carteles') {
+        if (SEC === 'ideas' && window.mmIdeas) {
+          pb.innerHTML = '<div id="mm_ideas_c"></div>';
+          window.mmIdeas.render(document.getElementById('mm_ideas_c'), {
+            ia: IA,
+            accion: function (tipo, txt) {
+              SEC = tipo === 'cartel' ? 'carteles' : tipo === 'video' ? 'videos' : 'estudio';
+              try { localStorage.setItem('mm_mk_sec', SEC); } catch (e) { }
+              if (tipo !== 'video') PEDIDO = txt;
+              dibujando = false; marketingView().then(function () { if (tipo === 'video') ponerVideo(txt); });
+              try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { }
+            }
+          });
+        } else if (SEC === 'estudio' || SEC === 'carteles') {
           if (!S.tienda || !S.tienda.productos) { try { S.tienda = await api('getTienda'); } catch (e) { } }
           pb.innerHTML = '<div id="mm_est_c"></div>';
           window.mmEstudio.montar(document.getElementById('mm_est_c'), {
@@ -1442,8 +1610,10 @@
             productos: productos,
             imagenProducto: fotoProducto,
             ia: IA,
+            pedidoIA: PEDIDO || '',
             extraPlantillas: [{ modo: 'flyer', icono: '🏪', n: 'Diseño de la tienda (flyers de productos)', accion: function () { SEC = 'productos'; marketingView(); } }]
           });
+          PEDIDO = '';
         } else {
           await anterior();
           if (SEC === 'videos') {
