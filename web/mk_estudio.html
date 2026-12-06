@@ -1353,7 +1353,6 @@
     PLANTILLAS: PLANTILLAS, TAM: TAM, construirIA: construirIA, renderizar: renderizar, docVacio: docVacio, nuevoTexto: nuevoTexto, nuevaForma: nuevaForma, nuevaImagen: nuevaImagen
   };
 })();
-
 /* =====================================================================
    💡 Ideas y fechas: calendario comercial argentino, estación del año
    e ideas con IA (usa lo más buscado hoy en Argentina en Google).
@@ -1500,7 +1499,6 @@
   }
   window.mmIdeas = { render: render, proximas: proximas, estacion: estacion };
 })();
-
 /* =====================================================================
    Mi mundo · ✂️ Editor de video
    Escenas (fotos, videos, flyers, diseños, imágenes con IA), textos
@@ -2428,7 +2426,6 @@
     ESTILOS: ESTILOS, _cuadro: cuadro, _procesarVoz: procesarVoz
   };
 })();
-
 /* =====================================================================
    👤 Perfil público de cada tienda: una sola página con sus datos,
    promociones, productos, servicios, sorteos y opiniones.
@@ -2686,7 +2683,6 @@
     })();
   })();
 })();
-
 /* =====================================================================
    🧭 Panel ordenado: menú lateral por categorías + accesos rápidos.
    No reemplaza ninguna pestaña: toma los botones que ya arma el panel
@@ -2811,7 +2807,6 @@
   }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
   window.mmMenuArmar = armar;
 })();
-
 /* =====================================================================
    🧪 Desarrollo (creador): qué herramientas ve cada tienda y qué ven los clientes.
    - Aplica lo configurado: oculta en el panel y en el menú de clientes lo que no corresponde.
@@ -2997,7 +2992,126 @@
     }).catch(function () { if (bt) { bt.disabled = false; bt.textContent = '💾 Guardar'; } });
   }
 })();
+/* =====================================================================
+   👥 Accesos por perfil (dueño): qué ve cada persona del equipo en el menú.
+   Ej.: perfil «Cajero/a» → solo Punto de venta, Mensajes y Mi asistencia.
+   Se muestra arriba de la pestaña «Permisos» y se aplica al personal.
+   ===================================================================== */
+(function () {
+  if (window.__mmAcc) return; window.__mmAcc = 1;
+  var LIBRES = /^(inicio|mi cuenta|salir|panel|tienda|ubicaci[oó]n en vivo)$/;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function clave(t) { return window.mmClave ? window.mmClave(t) : String(t || '').toLowerCase().trim(); }
+  function personal() { try { return S && S.user && S.token && ['admin', 'cliente'].indexOf(S.user.Rol) < 0; } catch (e) { return false; } }
 
+  // ---------------- aplicar al personal ----------------
+  var YO = { tok: null, ver: undefined, p: null };
+  function cargarYo() {
+    if (!personal()) { YO.ver = null; return Promise.resolve(null); }
+    if (YO.tok === S.token && YO.ver !== undefined) return Promise.resolve(YO.ver);
+    if (YO.tok === S.token && YO.p) return YO.p;
+    YO.tok = S.token; YO.ver = undefined;
+    YO.p = call('permMenuYo', S.token).then(function (r) { YO.ver = (r && r.ver) || null; return YO.ver; }).catch(function () { YO.ver = null; return null; });
+    return YO.p;
+  }
+  function accesoOculta(k) { return personal() && Array.isArray(YO.ver) && !LIBRES.test(k) && YO.ver.indexOf(k) < 0; }
+  var prev = window.mmDevOculta;
+  window.mmDevOculta = function (k) { return (prev ? prev(k) : false) || accesoOculta(k); };
+  function aplicar() {
+    if (!personal()) return;
+    cargarYo().then(function (ver) {
+      if (!Array.isArray(ver)) return;
+      var tabs = document.querySelector('#app .tabs'); if (!tabs) return;
+      var vis = [], activoOculto = false;
+      tabs.querySelectorAll('button').forEach(function (b) {
+        var k = clave(b.textContent), o = accesoOculta(k);
+        if (o) { if (b.style.display !== 'none') { b.style.display = 'none'; b.setAttribute('data-acc-oculta', '1'); } if (b.classList.contains('on')) activoOculto = true; }
+        else { if (b.getAttribute('data-acc-oculta')) { b.style.display = ''; b.removeAttribute('data-acc-oculta'); } if (b.style.display !== 'none') vis.push(b); }
+      });
+      if (activoOculto && vis[0]) setTimeout(function () { vis[0].click(); }, 0);
+      if (typeof window.mmMenuArmar === 'function') window.mmMenuArmar();
+    });
+  }
+  var pend = null;
+  new MutationObserver(function (m) {
+    for (var i = 0; i < m.length; i++) { var t = m[i].target; if (t && (t.id === 'app' || (t.classList && t.classList.contains('tabs')))) { clearTimeout(pend); pend = setTimeout(aplicar, 80); return; } }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
+  // ---------------- pantalla del dueño (arriba de «Permisos») ----------------
+  (function instalar() {
+    if (typeof tabLoad !== 'function') return setTimeout(instalar, 500);
+    var _tl = tabLoad;
+    tabLoad = function (t) {
+      var r = _tl.apply(this, arguments);
+      if (/^permisos$/i.test(String(t).replace(/[^\wáéíóúñ ]/gi, '').trim()) && S.user && S.user.Rol === 'admin') {
+        Promise.resolve(r).then(function () { setTimeout(montar, 50); });
+      }
+      return r;
+    };
+  })();
+  var A = null, PSEL = 'cajero';
+  function herramientas() {
+    var L = {};
+    document.querySelectorAll('#app .tabs button').forEach(function (b) {
+      var k = clave(b.textContent); if (!k || LIBRES.test(k) || /creador|desarrollo|permisos|m[oó]dulos y pagos|mis datos|abonos/.test(k)) return;
+      L[k] = String(b.textContent).replace(/\d+$/, '').trim();
+    });
+    L['mi asistencia'] = L['mi asistencia'] || '🕒 Mi asistencia';
+    return L;
+  }
+  function montar() {
+    var pb = document.getElementById('pb'); if (!pb || document.getElementById('acc_box')) return;
+    var box = document.createElement('div'); box.id = 'acc_box'; box.className = 'ped';
+    box.innerHTML = '<p class="mut">Cargando accesos del equipo…</p>';
+    pb.insertBefore(box, pb.firstChild);
+    call('permMenuAdmin', S.token).then(function (r) { A = { cfg: r.cfg, usuarios: r.usuarios || [], tools: herramientas(), cambios: false }; pintar(); })
+      .catch(function (e) { box.innerHTML = '<p class="mut">' + esc(e.message) + '</p>'; });
+  }
+  function pintar() {
+    var box = document.getElementById('acc_box'); if (!box || !A) return;
+    var c = A.cfg, P = c.perfiles, ids = Object.keys(P); if (!P[PSEL]) PSEL = ids[0];
+    var p = P[PSEL], T = A.tools, keys = Object.keys(T).sort(function (a, b) { return T[a].replace(/^[^\wÁÉÍÓÚáéíóúÑñ]+/, '').localeCompare(T[b].replace(/^[^\wÁÉÍÓÚáéíóúÑñ]+/, '')); });
+    var todo = !Array.isArray(p.ver);
+    var nPor = function (pid) { var n = 0; A.usuarios.forEach(function (u) { if (perfilDe(u) === pid) n++; }); return n; };
+    var h = '<style>#acc_box .ac-ch{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}#acc_box .ac-ch button{border:1px solid var(--line,#e2e8f0);background:#fff;border-radius:999px;padding:7px 12px;font:inherit;font-weight:700;cursor:pointer}#acc_box .ac-ch button.on{background:var(--navy,#12263F);color:#fff}#acc_box .ac-gr{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:2px 12px}#acc_box .ac-gr label{display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--line,#e2e8f0);cursor:pointer}#acc_box input[type=checkbox]{width:auto;margin:0}#acc_box table{width:100%;border-collapse:collapse}#acc_box td{padding:7px 4px;border-top:1px solid var(--line,#e2e8f0)}#acc_box select{min-width:150px}</style>' +
+      '<h3 style="margin:0 0 4px;color:var(--navy)">👥 Qué ve cada persona de tu equipo</h3>' +
+      '<p class="mut" style="margin:0">Armá perfiles (por ejemplo <b>Cajero/a</b>: solo Punto de venta) y asignáselos a cada persona. Lo que no está tildado no le aparece en el menú. Más abajo siguen los permisos de siempre, que además bloquean los datos.</p>' +
+      '<h4 style="margin:12px 0 0">1. Perfiles</h4><div class="ac-ch">' + ids.map(function (id) { return '<button data-p="' + esc(id) + '" class="' + (id === PSEL ? 'on' : '') + '">' + esc(P[id].n) + ' <span style="opacity:.7;font-weight:400">(' + nPor(id) + ')</span></button>'; }).join('') + '<button data-nuevo>➕ Nuevo perfil</button></div>' +
+      '<div style="background:var(--bg,#f8fafc);border-radius:12px;padding:10px">' +
+      '<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px"><b style="flex:1;min-width:160px">' + esc(p.n) + '</b><button class="btn ghost sm" data-ren>✏️ Nombre</button>' + (['cajero', 'encargado', 'vendedor', 'repartidor', 'empleado'].indexOf(PSEL) < 0 ? '<button class="btn red sm" data-del>🗑️ Borrar</button>' : '') + '</div>' +
+      '<label style="display:flex;gap:8px;align-items:center;margin:4px 0 8px;font-weight:700"><input type="checkbox" data-todo' + (todo ? ' checked' : '') + '> Ve todo lo que permite su rol (sin limitar)</label>' +
+      (todo ? '<p class="mut" style="margin:0">Destildá para elegir una por una las herramientas que ve este perfil.</p>' :
+        '<div class="row" style="gap:6px;margin-bottom:6px"><button class="btn ghost sm" data-all="1">Tildar todas</button><button class="btn ghost sm" data-all="0">Destildar todas</button></div><div class="ac-gr">' +
+        keys.map(function (k) { return '<label><input type="checkbox" data-k="' + esc(k) + '"' + (p.ver.indexOf(k) >= 0 ? ' checked' : '') + '> ' + esc(T[k]) + '</label>'; }).join('') + '</div><p class="mut" style="font-size:12px;margin:6px 0 0">Inicio y Mi cuenta se ven siempre. Si es cajero/a, además tildá «Usa la caja» en ⚙️ Mi tienda › Equipo para que pueda abrir y cerrar caja.</p>') + '</div>' +
+      '<h4 style="margin:14px 0 4px">2. Perfil de cada persona</h4>' +
+      (A.usuarios.length ? '<table>' + A.usuarios.map(function (u) {
+        var asig = (c.usuarios || {})[u.ID] || '', rolDef = (c.porRol || {})[u.Rol];
+        return '<tr><td><b>' + esc(u.Nombre) + '</b><br><span class="mut" style="font-size:12px">' + esc(u.Usuario || '') + ' · ' + esc((window.ROLES && ROLES[u.Rol]) || u.Rol) + '</span></td><td style="text-align:right"><select data-u="' + esc(u.ID) + '"><option value="">Según su rol' + (rolDef && P[rolDef] ? ' (' + esc(P[rolDef].n) + ')' : '') + '</option>' + ids.map(function (id) { return '<option value="' + esc(id) + '"' + (asig === id ? ' selected' : '') + '>' + esc(P[id].n) + '</option>'; }).join('') + '</select></td></tr>';
+      }).join('') + '</table>' : '<p class="mut">Todavía no tenés personas en tu equipo. Agregalas en ⚙️ Mi tienda › Equipo.</p>') +
+      '<h4 style="margin:14px 0 4px">3. Perfil por defecto de cada rol</h4><div class="row" style="flex-wrap:wrap;gap:8px">' +
+      [['vendedor', 'Vendedor'], ['delivery', 'Repartidor'], ['empleado', 'Empleado']].map(function (r) { return '<div class="fld" style="flex:1;min-width:160px"><label>' + r[1] + '</label><select data-r="' + r[0] + '"><option value="">Sin limitar</option>' + ids.map(function (id) { return '<option value="' + esc(id) + '"' + ((c.porRol || {})[r[0]] === id ? ' selected' : '') + '>' + esc(P[id].n) + '</option>'; }).join('') + '</select></div>'; }).join('') + '</div>' +
+      '<div class="row" style="align-items:center;gap:8px;margin-top:10px"><span class="mut" style="flex:1">' + (A.cambios ? '⚠️ Cambios sin guardar' : '') + '</span><button class="btn" data-g>💾 Guardar accesos</button></div>';
+    box.innerHTML = h;
+    var q = function (s) { return box.querySelectorAll(s); };
+    q('[data-p]').forEach(function (b) { b.onclick = function () { PSEL = b.getAttribute('data-p'); pintar(); }; });
+    q('[data-nuevo]')[0].onclick = function () { var n = prompt('Nombre del perfil (ej: Repositor/a, Administrativo/a):'); if (!n || !n.trim()) return; var id = 'p' + Date.now().toString(36); P[id] = { n: n.trim().slice(0, 30), ver: [] }; PSEL = id; A.cambios = true; pintar(); };
+    var ren = q('[data-ren]')[0]; if (ren) ren.onclick = function () { var n = prompt('Nombre del perfil:', p.n); if (!n || !n.trim()) return; p.n = n.trim().slice(0, 30); A.cambios = true; pintar(); };
+    var del = q('[data-del]')[0]; if (del) del.onclick = function () { if (!confirm('¿Borrar el perfil «' + p.n + '»? Las personas que lo tenían vuelven al perfil de su rol.')) return; delete P[PSEL]; Object.keys(c.usuarios || {}).forEach(function (u) { if (c.usuarios[u] === PSEL) delete c.usuarios[u]; }); Object.keys(c.porRol || {}).forEach(function (r) { if (c.porRol[r] === PSEL) delete c.porRol[r]; }); PSEL = Object.keys(P)[0]; A.cambios = true; pintar(); };
+    q('[data-todo]')[0].onchange = function () { p.ver = this.checked ? null : Object.keys(T).filter(function (k) { return /punto de venta|mensajes|mi asistencia/.test(k); }); A.cambios = true; pintar(); };
+    q('[data-k]').forEach(function (i) { i.onchange = function () { var k = i.getAttribute('data-k'), j = p.ver.indexOf(k); if (i.checked && j < 0) p.ver.push(k); if (!i.checked && j >= 0) p.ver.splice(j, 1); A.cambios = true; marcar(); }; });
+    q('[data-all]').forEach(function (b) { b.onclick = function () { p.ver = b.getAttribute('data-all') === '1' ? Object.keys(T) : []; A.cambios = true; pintar(); }; });
+    q('[data-u]').forEach(function (s) { s.onchange = function () { c.usuarios = c.usuarios || {}; if (s.value) c.usuarios[s.getAttribute('data-u')] = s.value; else delete c.usuarios[s.getAttribute('data-u')]; A.cambios = true; marcar(); }; });
+    q('[data-r]').forEach(function (s) { s.onchange = function () { c.porRol = c.porRol || {}; if (s.value) c.porRol[s.getAttribute('data-r')] = s.value; else delete c.porRol[s.getAttribute('data-r')]; A.cambios = true; marcar(); }; });
+    q('[data-g]')[0].onclick = guardar;
+  }
+  function marcar() { var s = document.querySelector('#acc_box [data-g]'); if (s && s.previousElementSibling) s.previousElementSibling.textContent = '⚠️ Cambios sin guardar'; }
+  function perfilDe(u) { var c = A.cfg; return (c.usuarios || {})[u.ID] || (c.porRol || {})[u.Rol] || ''; }
+  function guardar() {
+    var b = document.querySelector('#acc_box [data-g]'); b.disabled = true; b.textContent = 'Guardando…';
+    call('permMenuGuardar', S.token, A.cfg).then(function (c) { A.cfg = c; A.cambios = false; toast('👥 Accesos guardados ✔ Se aplican la próxima vez que cada persona abra el panel'); pintar(); })
+      .catch(function () { b.disabled = false; b.textContent = '💾 Guardar accesos'; });
+  }
+})();
 /* =====================================================================
    Marketing ordenado en secciones:
    🎨 Diseñar flyer (hoja en blanco, control total) · 🏷️ Carteles de ofertas
