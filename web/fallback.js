@@ -1,0 +1,38 @@
+/* Si el servidor rápido (motor de Cloudflare) todavía no tiene una función nueva,
+   el pedido se repite directo en Apps Script, que siempre tiene el código al día. */
+(function () {
+  try {
+    if (/script\.google\.com$|googleusercontent\.com$/.test(location.hostname)) return;
+    var g = window.google && google.script && google.script.run;
+    if (!g || g.__mmFb) return;
+    var APP = 'https://script.google.com/macros/s/AKfycbyPbWqg4NTqhmZvcP4fkMdlTLgRPMF5Z62ftVvuWn86DIdnfPgJDpK3iW5UPcGWkT3J/exec';
+    function directo(fn, args, ok, ko, uo) {
+      fetch(APP, { method: 'POST', credentials: 'omit', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ __rpc: 1, fn: fn, args: args }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (j && j.ok) { if (ok) ok(j.r, uo); } else if (ko) ko(new Error((j && j.e) || 'Error en el servidor.'), uo); })
+        .catch(function () { if (ko) ko(new Error('Sin conexión con la tienda. Revisá tu internet y probá de nuevo.'), uo); });
+    }
+    function envolver(ok, ko, uo, hayUo) {
+      return new Proxy({}, {
+        get: function (_, k) {
+          if (k === '__mmFb') return true;
+          if (k === 'withSuccessHandler') return function (f) { return envolver(f, ko, uo, hayUo); };
+          if (k === 'withFailureHandler') return function (f) { return envolver(ok, f, uo, hayUo); };
+          if (k === 'withUserObject') return function (o) { return envolver(ok, ko, o, true); };
+          if (typeof k !== 'string' || k === 'then') return undefined;
+          return function () {
+            var a = Array.prototype.slice.call(arguments), r = g;
+            if (ok) r = r.withSuccessHandler(ok);
+            r = r.withFailureHandler(function (e, u) {
+              if (e && /Funci[oó]n no disponible\.?$/.test(String(e.message || e))) return directo(k, a, ok, ko, uo);
+              if (ko) ko(e, u);
+            });
+            if (hayUo) r = r.withUserObject(uo);
+            r[k].apply(r, a);
+          };
+        }
+      });
+    }
+    google.script.run = envolver(null, null, undefined, false);
+  } catch (e) { }
+})();
