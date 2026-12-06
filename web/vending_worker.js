@@ -466,7 +466,7 @@ async function rutaIA(req, env, p) {
   try {
     if (!env.AI) throw new Error('La IA todavía no está conectada en el servidor.');
     await tablasIA(env);
-    if (p === '/ia/_diag_7f3k') { const out = {}; try { out.uso = JSON.stringify(await sql(env, 'SELECT 1 FROM ia_uso_mm LIMIT 1')); } catch (e) { out.uso = 'ERR ' + e.message; } return jsonIA(req, out); }
+    if (p === '/ia/_diag_7f3k') { const out = {}; try { out.img = (await imagenIA(env, 'christmas basket with panettone, advertising photo')).slice(0, 40); } catch (e) { out.img = 'ERR ' + e.message; } try { out.tend = (await tendenciasAR()).slice(0, 5); } catch (e) { out.tend = 'ERR ' + e.message; } try { const r = await guionIA(env, '_diag_', { pedido: 'Ofertas de Navidad: pan dulce a $ 5.000', n: 2, imagenes: false }); out.guion = JSON.stringify(r).slice(0, 300); } catch (e) { out.guion = 'ERR ' + e.message; } return jsonIA(req, out); }
     const u = await usuarioIA(env, req);
     if (p === '/ia/orden' && req.method === 'GET') {
       const r = await sql(env, 'SELECT orden, orden_video FROM ia_orden WHERE usuario = $1', [u]);
