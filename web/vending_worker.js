@@ -466,7 +466,6 @@ async function rutaIA(req, env, p) {
   try {
     if (!env.AI) throw new Error('La IA todavía no está conectada en el servidor.');
     await tablasIA(env);
-    if (p === '/ia/_diag_7f3k') { const out = {}; try { out.img = (await imagenIA(env, 'christmas basket with panettone, advertising photo')).slice(0, 40); } catch (e) { out.img = 'ERR ' + e.message; } return jsonIA(req, out); }
     const u = await usuarioIA(env, req);
     if (p === '/ia/orden' && req.method === 'GET') {
       const r = await sql(env, 'SELECT orden, orden_video FROM ia_orden WHERE usuario = $1', [u]);
