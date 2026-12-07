@@ -111,6 +111,39 @@
     }).catch(function () { });
   }
 
+
+  // 📧 Liberar correo: se lo saca a las cuentas viejas para poder usarlo de nuevo
+  window.crLiberarCorreo = function () {
+    modal('<h2>📧 Liberar correo</h2><p class="mut">Un correo no se puede repetir en dos cuentas (sirve para recuperar la contraseña). Buscalo y sacáselo a la cuenta vieja: esa cuenta sigue existiendo, pero sin correo.</p>' +
+      '<div class="fld"><label>Correo</label><input id="lc_m" type="email" autocomplete="off" placeholder="nombre@correo.com"></div>' +
+      '<div class="row" style="gap:8px"><button class="btn" id="lc_b">🔎 Buscar</button><button class="btn ghost" onclick="closeM()">Cerrar</button></div><div id="lc_r" style="margin-top:12px"></div>');
+    var inp = document.getElementById('lc_m'), out = document.getElementById('lc_r');
+    function buscar() {
+      var mail = inp.value.trim(); out.innerHTML = '<p class="mut">Buscando en todas las tiendas…</p>';
+      cr('creadorBuscarCorreo', mail).then(function (L) {
+        if (!L.length) { out.innerHTML = '<p>✅ Ese correo está libre: ninguna cuenta lo usa.</p>'; return; }
+        out.innerHTML = '<p><b>Lo usan ' + L.length + (L.length === 1 ? ' cuenta' : ' cuentas') + '.</b> Tildá a cuáles sacárselo:</p>' + L.map(function (x, i) {
+          var k = x.tipo === 'tienda' ? 'tienda|' + x.t : 'usuario|' + x.t + '|' + x.id;
+          var txt = x.tipo === 'tienda' ? '🏪 Correo de dueño de la tienda <b>' + esc(x.tienda) + '</b> (' + esc(x.codigo) + ')' : '👤 <b>' + esc(x.usuario) + '</b>' + (x.nombre ? ' · ' + esc(x.nombre) : '') + ' — ' + esc(ROL[x.rol] || x.rol || 'usuario') + ' en <b>' + esc(x.tienda) + '</b>' + (x.activo ? '' : ' <span class="mut">(inactiva)</span>');
+          return '<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" value="' + esc(k) + '" checked> <span>' + txt + '</span></label>';
+        }).join('') + '<button class="btn red" id="lc_ok" style="margin-top:8px">📧 Sacar el correo a las tildadas</button>';
+        document.getElementById('lc_ok').onclick = function () {
+          var ks = [].map.call(out.querySelectorAll('input[type=checkbox]:checked'), function (c) { return c.value; });
+          if (!ks.length) return toast('Tildá al menos una cuenta.');
+          if (!confirm('¿Sacarle el correo ' + mail + ' a ' + ks.length + (ks.length === 1 ? ' cuenta' : ' cuentas') + '?')) return;
+          var b = this; b.disabled = true;
+          cr('creadorLiberarCorreo', mail, ks).then(function (r) { toast('📧 Correo liberado (' + r.n + ')'); buscar(); }).catch(function () { b.disabled = false; });
+        };
+      }).catch(function () { out.innerHTML = ''; });
+    }
+    document.getElementById('lc_b').onclick = buscar; inp.onkeydown = function (e) { if (e.key === 'Enter') buscar(); }; inp.focus();
+  };
+  function ponerLiberar() {
+    var t = document.getElementById('cr_b'); if (!t || document.getElementById('cr_lc')) return;
+    var b = document.createElement('button'); b.id = 'cr_lc'; b.className = 'btn sm ghost'; b.type = 'button'; b.textContent = '📧 Liberar correo'; b.style.margin = '0 0 8px';
+    b.onclick = window.crLiberarCorreo; t.parentNode.insertBefore(b, t);
+  }
+
   // botón en cada fila de Tiendas
   function poner() {
     document.querySelectorAll('#cr_b button[onclick^="crVer("]').forEach(function (b) {
@@ -122,5 +155,5 @@
     });
   }
   var pendE = null;
-  new MutationObserver(function () { if (document.getElementById('cr_b')) { poner(); clearTimeout(pendE); pendE = setTimeout(botonesElim, 200); } }).observe(document.documentElement, { childList: true, subtree: true });
+  new MutationObserver(function () { if (document.getElementById('cr_b')) { poner(); ponerLiberar(); clearTimeout(pendE); pendE = setTimeout(botonesElim, 200); } }).observe(document.documentElement, { childList: true, subtree: true });
 })();

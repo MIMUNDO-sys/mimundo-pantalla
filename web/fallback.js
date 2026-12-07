@@ -6,7 +6,7 @@
     var g = window.google && google.script && google.script.run;
     if (!g || g.__mmFb === true) return;
     var APP = 'https://script.google.com/macros/s/AKfycbyPbWqg4NTqhmZvcP4fkMdlTLgRPMF5Z62ftVvuWn86DIdnfPgJDpK3iW5UPcGWkT3J/exec';
-    var DIRECTO = /^(login|loginDueno|registrar|duenoRecuperar|recuperarClaveSolicitar|recuperarClaveConfirmar|devVisible|devVisiblePub|devCfg|devGuardar|permMenu\w+|vp\w+|rec(Crear|Listar|Foto|Resolver)|of(Guardar|Listar)|nv(ComentAviso|Editar)|tvaHorario|creadorAcceso|creadorUsuariosTienda|creadorCambiarDueno|devDuenoDiag|creadorEliminadas|creadorEliminarTienda|creadorRestaurarTienda|creadorBorrarTiendaDefinitivo)$/;
+    var DIRECTO = /^(login|loginDueno|registrar|duenoRecuperar|recuperarClaveSolicitar|recuperarClaveConfirmar|devVisible|devVisiblePub|devCfg|devGuardar|permMenu\w+|vp\w+|rec(Crear|Listar|Foto|Resolver)|of(Guardar|Listar)|nv(ComentAviso|Editar)|tvaHorario|creadorAcceso|creadorUsuariosTienda|creadorCambiarDueno|devDuenoDiag|creadorEliminadas|creadorEliminarTienda|creadorRestaurarTienda|creadorBorrarTiendaDefinitivo|creadorBuscarCorreo|creadorLiberarCorreo)$/;
     function modoDirecto() { try { return sessionStorage.getItem('mm_dir') === '1' && !!sessionStorage.getItem('tp_t'); } catch (e) { return false; } }
     function marcarDirecto() { try { sessionStorage.setItem('mm_dir', '1'); } catch (e) { } }
     var VENC = /Sesi[oó]n vencida|Inici[aá] sesi[oó]n/i;
