@@ -28,6 +28,8 @@
             if (ok) r = r.withSuccessHandler(ok);
             r = r.withFailureHandler(function (e, u) {
               if (e && /Funci[oó]n no disponible\.?$/.test(String(e.message || e))) return directo(k, a, ok, ko, uo);
+              // ingreso: si el servidor rápido no reconoce la clave (p. ej. recién cambiada), se confirma con Apps Script
+              if (e && /^(login|loginDueno)$/.test(k) && /incorrect/i.test(String(e.message || e))) return directo(k, a, ok, ko, uo);
               if (ko) ko(e, u);
             });
             if (hayUo) r = r.withUserObject(uo);
