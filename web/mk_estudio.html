@@ -2980,7 +2980,7 @@
   function excepciones(k) { var p = pref() + k, mo = 0, oc = 0; Object.keys(D.cfg.tiendas).forEach(function (id) { var t = D.cfg.tiendas[id]; if ((t.mostrar || []).indexOf(p) >= 0) mo++; if ((t.ocultar || []).indexOf(p) >= 0) oc++; }); return { mo: mo, oc: oc }; }
   function pintar() {
     var b = document.getElementById('pb'); if (!b || !D) return;
-    var G = D.cfg[TAB], keys = Object.keys(G).sort(function (a, c) { return G[a].n.localeCompare(G[c].n); });
+    var G = D.cfg[TAB] || {}, keys = Object.keys(G).sort(function (a, c) { return G[a].n.localeCompare(G[c].n); });
     var nT = D.tiendas.filter(function (t) { return !t.principal; }).length;
     var st = '<style>.dv-t{width:100%;border-collapse:collapse}.dv-t td{padding:8px 6px;border-top:1px solid var(--line,#e2e8f0);vertical-align:middle}.dv-seg{display:inline-flex;border:1px solid var(--line,#e2e8f0);border-radius:10px;overflow:hidden}.dv-seg button{border:0;background:#fff;padding:6px 9px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}.dv-seg button.on{color:#fff;font-weight:800}.dv-ex{font-size:12px;color:var(--mut,#64748b)}.dv-tabs{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}.dv-tabs button{border:1px solid var(--line,#e2e8f0);background:#fff;border-radius:999px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}.dv-tabs button.on{background:var(--navy,#12263F);color:#fff}.dv-bar{position:sticky;bottom:8px;display:flex;gap:8px;align-items:center;justify-content:flex-end;background:#fff;border:1px solid var(--line,#e2e8f0);border-radius:14px;padding:8px 10px;box-shadow:0 4px 18px rgba(0,0,0,.12);margin-top:10px}@media(max-width:640px){.dv-t td:nth-child(3){display:none}.dv-seg button span{display:none}}</style>';
     var h = st + '<div class="ped"><h3 style="margin:0 0 4px;color:var(--navy)">🧪 Desarrollo: qué ve cada tienda</h3>' +
@@ -3003,20 +3003,31 @@
     if (TAB === 'tienda') enlazarTienda(b);
   }
   function lista(id, campo) { var t = D.cfg.tiendas[id] || (D.cfg.tiendas[id] = { mostrar: [], ocultar: [] }); t.mostrar = t.mostrar || []; t.ocultar = t.ocultar || []; return t[campo]; }
+  function otras() { return D.tiendas.filter(function (t) { return !t.principal; }); }
+  function normalizar(grupo, k) {
+    var x = D.cfg[grupo][k]; if (!x) return; var e = x.e || 'listo', campo = e === 'listo' ? 'ocultar' : 'mostrar', p = (grupo === 'panel' ? 'p:' : 'c:') + k, L = otras();
+    if (!L.length || !L.every(function (t) { var tt = D.cfg.tiendas[t.id]; return tt && (tt[campo] || []).indexOf(p) >= 0; })) return;
+    x.e = e === 'listo' ? 'off' : 'listo';
+    Object.keys(D.cfg.tiendas).forEach(function (id) { var tt = D.cfg.tiendas[id];['mostrar', 'ocultar'].forEach(function (c) { var a = tt[c] || [], i = a.indexOf(p); if (i >= 0) a.splice(i, 1); }); });
+  }
   function poner(id, campo, p, v) { var a = lista(id, campo), i = a.indexOf(p); if (v && i < 0) a.push(p); if (!v && i >= 0) a.splice(i, 1); }
   function elegirTiendas(k) {
     var G = D.cfg[TAB], x = G[k], e = x.e || 'listo', campo = e === 'listo' ? 'ocultar' : 'mostrar', p = pref() + k;
     var L = D.tiendas.filter(function (t) { return !t.principal; });
     modal('<h2>🏪 ' + esc(x.n) + '</h2><p class="mut">' + (e === 'listo' ? 'Está <b>✅ Lista</b> para todas. Marcá las tiendas donde la querés <b>ocultar</b>.' : 'Está <b>' + EST[e][0] + ' ' + EST[e][1] + '</b>. Marcá las tiendas que la pueden <b>ver</b> (pilotos).') + '</p>' +
       '<div style="max-height:50vh;overflow:auto">' + (L.length ? L.map(function (t) { return '<label style="display:flex;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line,#e2e8f0)"><input type="checkbox" style="width:auto" data-id="' + esc(t.id) + '"' + (lista(t.id, campo).indexOf(p) >= 0 ? ' checked' : '') + '> <b>' + esc(t.nombre) + '</b> <span class="mut" style="font-size:12px">' + esc(t.codigo) + '</span></label>'; }).join('') : '<p class="mut">Todavía no hay otras tiendas.</p>') + '</div>' +
-      '<div class="row" style="margin-top:10px"><button class="btn" id="dv_ok">Listo</button></div>');
+      '<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:6px"><button class="btn ghost sm" id="dv_all">☑️ Tildar todas</button><button class="btn ghost sm" id="dv_none">⬜ Destildar todas</button><button class="btn" id="dv_ok" style="margin-left:auto">Listo</button></div>');
+    var marcar = function (v) { document.querySelectorAll('[data-id]').forEach(function (c) { c.checked = v; }); };
+    document.getElementById('dv_all').onclick = function () { marcar(true); };
+    document.getElementById('dv_none').onclick = function () { marcar(false); };
     document.getElementById('dv_ok').onclick = function () {
       document.querySelectorAll('[data-id]').forEach(function (c) { poner(c.getAttribute('data-id'), campo, p, c.checked); });
-      D.cambios = true; closeM(); pintar();
+      normalizar(TAB, k); D.cambios = true; closeM(); pintar();
     };
   }
   var TSEL = '';
   function visibleEn(id, grupo, k) {
+    if (id === '*') { var L = otras(), n = L.filter(function (t) { return visibleEn(t.id, grupo, k); }).length; return n === L.length ? true : n === 0 ? false : 'mixto'; }
     var x = D.cfg[grupo][k], e = (x && x.e) || 'listo', p = (grupo === 'panel' ? 'p:' : 'c:') + k, t = D.cfg.tiendas[id] || {};
     return e === 'listo' ? (t.ocultar || []).indexOf(p) < 0 : (t.mostrar || []).indexOf(p) >= 0;
   }
@@ -3026,20 +3037,40 @@
     var fila = function (grupo) {
       var G = D.cfg[grupo]; return Object.keys(G).sort(function (a, c) { return G[a].n.localeCompare(G[c].n); }).map(function (k) {
         var v = visibleEn(TSEL, grupo, k), e = G[k].e || 'listo';
-        return '<label style="display:flex;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line,#e2e8f0)"><input type="checkbox" style="width:auto" data-v="' + grupo + '|' + esc(k) + '"' + (v ? ' checked' : '') + '> ' + esc(G[k].n) + ' <span class="mut" style="font-size:12px;margin-left:auto">' + EST[e][0] + ' ' + EST[e][1] + '</span></label>';
+        return '<label style="display:flex;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line,#e2e8f0)"><input type="checkbox" style="width:auto" data-v="' + grupo + '|' + esc(k) + '"' + (v === true ? ' checked' : '') + (v === 'mixto' ? ' data-mixto="1"' : '') + '> ' + esc(G[k].n) + (v === 'mixto' ? ' <span class="mut" style="font-size:12px">(en algunas)</span>' : '') + ' <span class="mut" style="font-size:12px;margin-left:auto">' + EST[e][0] + ' ' + EST[e][1] + '</span></label>';
       }).join('');
     };
-    return L.length ? '<div class="fld"><label>Tienda</label><select id="dv_ts">' + L.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === TSEL ? ' selected' : '') + '>' + esc(t.nombre) + '</option>'; }).join('') + '</select></div>' +
-      '<p class="mut" style="margin:0 0 6px">Tildado = esa tienda lo ve. Lo que cambies acá queda como excepción solo para esta tienda.</p>' +
+    return L.length ? '<div class="fld"><label>Tienda</label><select id="dv_ts"><option value="*"' + (TSEL === '*' ? ' selected' : '') + '>🌐 Todas las tiendas (' + L.length + ')</option>' + L.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === TSEL ? ' selected' : '') + '>' + esc(t.nombre) + '</option>'; }).join('') + '</select></div>' +
+      (TSEL === '*' ? '<p class="mut" style="margin:0 0 6px">Tildado = <b>todas</b> las tiendas lo ven. Lo que cambies acá se aplica a todas a la vez.</p><div class="row" style="gap:6px;margin-bottom:6px;flex-wrap:wrap"><button class="btn ghost sm" data-todo="1">☑️ Mostrar todo en todas</button><button class="btn ghost sm" data-todo="0">⬜ Ocultar todo en todas</button></div>' : '<p class="mut" style="margin:0 0 6px">Tildado = esa tienda lo ve. Lo que cambies acá queda como excepción solo para esta tienda.</p>') +
       '<div class="row" style="align-items:flex-start;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:260px"><h4 style="margin:6px 0">🧭 Panel</h4>' + fila('panel') + '</div><div style="flex:1;min-width:260px"><h4 style="margin:6px 0">🛍️ Menú de los clientes</h4>' + fila('cliente') + '</div></div>' : '<p class="mut">Todavía no hay otras tiendas.</p>';
   }
   function enlazarTienda(b) {
     var s = document.getElementById('dv_ts'); if (s) s.onchange = function () { TSEL = s.value; pintar(); };
+    var aplicarUna = function (grupo, k, ver) {
+      var x = D.cfg[grupo][k], p = (grupo === 'panel' ? 'p:' : 'c:') + k;
+      if (TSEL === '*') {   // a todas: queda como estado general y se limpian las excepciones
+        x.e = ver ? 'listo' : 'off';
+        Object.keys(D.cfg.tiendas).forEach(function (id) { var tt = D.cfg.tiendas[id];['mostrar', 'ocultar'].forEach(function (cp) { var a = tt[cp] || [], i = a.indexOf(p); if (i >= 0) a.splice(i, 1); }); });
+      } else {
+        if ((x.e || 'listo') === 'listo') poner(TSEL, 'ocultar', p, !ver); else poner(TSEL, 'mostrar', p, ver);
+        normalizar(grupo, k);
+      }
+    };
+    b.querySelectorAll('[data-mixto]').forEach(function (c) { c.indeterminate = true; });
     b.querySelectorAll('[data-v]').forEach(function (c) {
       c.onchange = function () {
-        var pr = c.getAttribute('data-v').split('|'), grupo = pr[0], k = pr[1], e = (D.cfg[grupo][k].e || 'listo'), p = (grupo === 'panel' ? 'p:' : 'c:') + k;
-        if (e === 'listo') poner(TSEL, 'ocultar', p, !c.checked); else poner(TSEL, 'mostrar', p, c.checked);
-        D.cambios = true; var bar = b.querySelector('.dv-bar span'); if (bar) bar.textContent = '⚠️ Tenés cambios sin guardar';
+        var pr = c.getAttribute('data-v').split('|');
+        aplicarUna(pr[0], pr[1], c.checked);
+        D.cambios = true; if (TSEL === '*') return pintar();
+        var bar = b.querySelector('.dv-bar span'); if (bar) bar.textContent = '⚠️ Tenés cambios sin guardar';
+      };
+    });
+    b.querySelectorAll('[data-todo]').forEach(function (bt) {
+      bt.onclick = function () {
+        var ver = bt.getAttribute('data-todo') === '1';
+        if (!ver && !confirm('¿Ocultar TODAS las herramientas en todas las tiendas? Los dueños solo verían Inicio, Mi tienda y lo básico.')) return;
+        ['panel', 'cliente'].forEach(function (g) { Object.keys(D.cfg[g]).forEach(function (k) { aplicarUna(g, k, ver); }); });
+        D.cambios = true; pintar();
       };
     });
   }
