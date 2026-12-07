@@ -3823,7 +3823,7 @@
         '<div class="fld" id="cd_mail" style="display:none"><label>Correo del nuevo dueño</label><input id="cd_e2" type="email"></div>' +
         '<div class="fld"><label>¿Qué pasa con el dueño anterior (' + esc(t.propietario) + ')?</label><select id="cd_ant"><option value="vendedor">Queda en el equipo como Vendedor</option><option value="mantener">Sigue como Administrador</option><option value="desactivar">Se desactiva (no puede entrar más)</option></select></div>' +
         '<div class="row" style="gap:8px"><button class="btn" id="cd_ok">Cambiar dueño</button><button class="btn ghost" onclick="closeM()">Cancelar</button></div>' +
-        '<p class="mut" style="font-size:12px;margin-bottom:0">El nuevo dueño queda como Administrador y entra con «Soy dueño de tienda» o «Ingresar». Le mandamos un correo avisándole.</p>');
+        '<p class="mut" style="font-size:12px;margin-bottom:0">El nuevo dueño queda como Administrador y entra con «Soy dueño de tienda» o «Ingresar». Le mandamos un correo avisándole. El mismo usuario o correo solo se puede repetir en otra tienda si es la misma persona (mismo usuario y mismo correo: tiendas relacionadas).</p>');
       var SEL = null, MODO = 'lista';
       var pintar = function (q) {
         q = String(q || '').toLowerCase();
@@ -3851,7 +3851,7 @@
         if (!confirm('¿Pasar la tienda «' + t.nombre + '» a «' + quien + '»?')) return;
         var b = this; b.disabled = true; b.textContent = 'Cambiando…';
         cr('creadorCambiarDueno', id, o).then(function (x) {
-          closeM(); toast('✅ Ahora «' + x.usuario + '» es el dueño de ' + t.nombre + (x.creado ? '. Le mandamos un correo para crear su contraseña.' : '.'));
+          closeM(); toast('✅ Ahora «' + x.usuario + '» es el dueño de ' + t.nombre + (x.relacionadas && x.relacionadas.length ? ' · tienda relacionada con: ' + x.relacionadas.join(', ') : '') + (x.creado ? '. Le mandamos un correo para crear su contraseña.' : '.'));
           if (typeof crTiendas === 'function') crTiendas();
         }).catch(function () { b.disabled = false; b.textContent = 'Cambiar dueño'; });
       };
