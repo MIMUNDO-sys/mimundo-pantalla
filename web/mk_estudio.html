@@ -3404,12 +3404,37 @@
     var n = waNuevo(a.getAttribute('href')); if (n) a.setAttribute('href', n);
   }, true);
 
+  // ---------------- 5) «Ingresar» también sirve para el dueño de una tienda ----------------
+  function envolverIngreso() {
+    if (typeof doAuth !== 'function' || doAuth.__mmDueno) return;
+    var _da = doAuth;
+    doAuth = async function (m) {
+      if (m === 'reg') return _da.apply(this, arguments);
+      var u = ((document.getElementById('a_u') || {}).value || '').trim(), p = (document.getElementById('a_p') || {}).value || '', antes = S.tc || '', r;
+      try { r = await api('login', u, p, S.tc); }
+      catch (e) {
+        // no está en esta tienda: probamos si es dueño (o personal) de otra tienda
+        if (/incorrect/i.test(String(e && e.message))) { try { r = await api('loginDueno', u, p); } catch (e2) { aviso(e.message, 1); throw e; } }
+        else { aviso(e.message, 1); throw e; }
+      }
+      entrarOk(r); try { closeM(); } catch (x) { }
+      if ((S.tc || '') !== antes) {   // entró a otra tienda: se carga su vitrina, su logo y sus colores
+        try { S.tienda = await api('getTienda'); if (typeof dirMarca === 'function') dirMarca(); } catch (x) { }
+        try { if (typeof tiendaCab === 'function') await tiendaCab(); } catch (x) { }
+        try { if (typeof temaCargar === 'function') await temaCargar(); } catch (x) { }
+      }
+      aviso('¡Bienvenido/a ' + (S.user.Nombre || S.user.Usuario) + '!');
+      go(S.cart && S.cart.length && S.view === 'shop' ? 'shop' : (S.user.Rol === 'cliente' ? 'shop' : 'panel'));
+    };
+    doAuth.__mmDueno = 1;
+  }
+
   // ---------------- arranque ----------------
   var pend = null;
   new MutationObserver(function () { clearTimeout(pend); pend = setTimeout(function () { enPanel(); enVisor(); guardar(); }, 120); })
     .observe(document.documentElement, { childList: true, subtree: true });
   setInterval(guardar, 1500);
-  function ini() { envolverSalir(); setTimeout(envolverSalir, 2500); setTimeout(envolverSalir, 6000); restaurar(); }
+  function ini() { envolverSalir(); setTimeout(envolverSalir, 2500); setTimeout(envolverSalir, 6000); envolverIngreso(); setTimeout(envolverIngreso, 2500); setTimeout(envolverIngreso, 6000); restaurar(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ini); else ini();
 })();
 /* =====================================================================
