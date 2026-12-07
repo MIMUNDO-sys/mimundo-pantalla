@@ -2997,9 +2997,9 @@
     h += '<div class="dv-bar"><span class="mut" style="flex:1;font-size:13px">' + (D.cambios ? '⚠️ Tenés cambios sin guardar' : '✔ Todo guardado') + '</span><button class="btn" data-g>💾 Guardar</button></div></div>';
     b.innerHTML = h;
     b.querySelectorAll('[data-tb]').forEach(function (x) { x.onclick = function () { TAB = x.getAttribute('data-tb'); pintar(); }; });
-    b.querySelectorAll('.dv-seg button').forEach(function (x) { x.onclick = function () { var k = x.parentNode.getAttribute('data-k'); D.cfg[TAB][k].e = x.getAttribute('data-e'); D.cambios = true; pintar(); }; });
+    b.querySelectorAll('.dv-seg button').forEach(function (x) { x.onclick = function () { var k = x.parentNode.getAttribute('data-k'); D.cfg[TAB][k].e = x.getAttribute('data-e'); cambio(); pintar(); }; });
     b.querySelectorAll('[data-ti]').forEach(function (x) { x.onclick = function () { elegirTiendas(x.getAttribute('data-ti')); }; });
-    b.querySelector('[data-g]').onclick = guardar;
+    b.querySelector('[data-g]').onclick = function () { guardar(false); };
     if (TAB === 'tienda') enlazarTienda(b);
   }
   function lista(id, campo) { var t = D.cfg.tiendas[id] || (D.cfg.tiendas[id] = { mostrar: [], ocultar: [] }); t.mostrar = t.mostrar || []; t.ocultar = t.ocultar || []; return t[campo]; }
@@ -3012,17 +3012,23 @@
   }
   function poner(id, campo, p, v) { var a = lista(id, campo), i = a.indexOf(p); if (v && i < 0) a.push(p); if (!v && i >= 0) a.splice(i, 1); }
   function elegirTiendas(k) {
-    var G = D.cfg[TAB], x = G[k], e = x.e || 'listo', campo = e === 'listo' ? 'ocultar' : 'mostrar', p = pref() + k;
-    var L = D.tiendas.filter(function (t) { return !t.principal; });
-    modal('<h2>🏪 ' + esc(x.n) + '</h2><p class="mut">' + (e === 'listo' ? 'Está <b>✅ Lista</b> para todas. Marcá las tiendas donde la querés <b>ocultar</b>.' : 'Está <b>' + EST[e][0] + ' ' + EST[e][1] + '</b>. Marcá las tiendas que la pueden <b>ver</b> (pilotos).') + '</p>' +
-      '<div style="max-height:50vh;overflow:auto">' + (L.length ? L.map(function (t) { return '<label style="display:flex;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line,#e2e8f0)"><input type="checkbox" style="width:auto" data-id="' + esc(t.id) + '"' + (lista(t.id, campo).indexOf(p) >= 0 ? ' checked' : '') + '> <b>' + esc(t.nombre) + '</b> <span class="mut" style="font-size:12px">' + esc(t.codigo) + '</span></label>'; }).join('') : '<p class="mut">Todavía no hay otras tiendas.</p>') + '</div>' +
+    var G = D.cfg[TAB], x = G[k], e = x.e || 'listo', p = pref() + k, grupo = TAB;
+    var L = otras();
+    modal('<h2>🏪 ' + esc(x.n) + '</h2><p class="mut">Tildá las tiendas que <b>pueden ver</b> esta herramienta. Las que dejes sin tildar no la ven. (Tu tienda principal la ve siempre.)</p>' +
+      '<div style="max-height:50vh;overflow:auto">' + (L.length ? L.map(function (t) { return '<label style="display:flex;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line,#e2e8f0)"><input type="checkbox" style="width:auto" data-id="' + esc(t.id) + '"' + (visibleEn(t.id, grupo, k) ? ' checked' : '') + '> <b>' + esc(t.nombre) + '</b> <span class="mut" style="font-size:12px">' + esc(t.codigo) + '</span></label>'; }).join('') : '<p class="mut">Todavía no hay otras tiendas.</p>') + '</div>' +
       '<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:6px"><button class="btn ghost sm" id="dv_all">☑️ Tildar todas</button><button class="btn ghost sm" id="dv_none">⬜ Destildar todas</button><button class="btn" id="dv_ok" style="margin-left:auto">Listo</button></div>');
     var marcar = function (v) { document.querySelectorAll('[data-id]').forEach(function (c) { c.checked = v; }); };
     document.getElementById('dv_all').onclick = function () { marcar(true); };
     document.getElementById('dv_none').onclick = function () { marcar(false); };
     document.getElementById('dv_ok').onclick = function () {
-      document.querySelectorAll('[data-id]').forEach(function (c) { poner(c.getAttribute('data-id'), campo, p, c.checked); });
-      normalizar(TAB, k); D.cambios = true; closeM(); pintar();
+      var ver = {}, n = 0; document.querySelectorAll('[data-id]').forEach(function (c) { ver[c.getAttribute('data-id')] = c.checked; if (c.checked) n++; });
+      // limpiar excepciones de esta herramienta y volver a armarlas según lo tildado
+      Object.keys(D.cfg.tiendas).forEach(function (id) { var tt = D.cfg.tiendas[id];['mostrar', 'ocultar'].forEach(function (cp) { var a = tt[cp] || [], i = a.indexOf(p); if (i >= 0) a.splice(i, 1); }); });
+      if (n === L.length) x.e = 'listo';
+      else if (n === 0) x.e = e === 'listo' ? 'off' : e;
+      else if (x.e === 'listo') L.forEach(function (t) { if (!ver[t.id]) poner(t.id, 'ocultar', p, true); });
+      else L.forEach(function (t) { if (ver[t.id]) poner(t.id, 'mostrar', p, true); });
+      closeM(); cambio(); pintar();
     };
   }
   var TSEL = '';
@@ -3073,7 +3079,7 @@
       c.onchange = function () {
         var pr = c.getAttribute('data-v').split('|');
         aplicarUna(pr[0], pr[1], c.checked);
-        D.cambios = true; if (TSEL === '*') return pintar();
+        cambio(); if (TSEL === '*') return pintar();
         var bar = b.querySelector('.dv-bar span'); if (bar) bar.textContent = '⚠️ Tenés cambios sin guardar';
       };
     });
@@ -3082,15 +3088,22 @@
         var ver = bt.getAttribute('data-todo') === '1';
         if (!ver && !confirm('¿Ocultar TODAS las herramientas en todas las tiendas? Los dueños solo verían Inicio, Mi tienda y lo básico.')) return;
         ['panel', 'cliente'].forEach(function (g) { Object.keys(D.cfg[g]).forEach(function (k) { aplicarUna(g, k, ver); }); });
-        D.cambios = true; pintar();
+        cambio(); pintar();
       };
     });
   }
-  function guardar() {
+  var AS = null;
+  function cambio() {   // se guarda solo, al instante
+    D.cambios = true; clearTimeout(AS);
+    AS = setTimeout(function () { guardar(true); }, 1200);
+    var sp = document.querySelector('#pb .dv-bar span'); if (sp) sp.textContent = '⏳ Guardando…';
+  }
+  function guardar(auto) {
+    clearTimeout(AS);
     var bt = document.querySelector('#pb [data-g]'); if (bt) { bt.disabled = true; bt.textContent = 'Guardando…'; }
     call('devGuardar', S.token, D.cfg).then(function (cfg) {
       D.init = true; D.cambios = false; D.cfg.panel = cfg.panel; D.cfg.cliente = cfg.cliente; D.cfg.tiendas = cfg.tiendas;
-      toast('🧪 Guardado ✔ Ya se aplica en todas las tiendas'); window.mmDevRecargar(); pintar();
+      toast(auto ? '✔ Guardado' : '🧪 Guardado ✔ Ya se aplica en todas las tiendas'); window.mmDevRecargar(); if (!document.querySelector('#layer .modal, #layer .overlay')) pintar();
     }).catch(function () { if (bt) { bt.disabled = false; bt.textContent = '💾 Guardar'; } });
   }
 })();
