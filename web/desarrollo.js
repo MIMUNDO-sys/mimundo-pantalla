@@ -116,7 +116,7 @@
     var b = document.getElementById('pb'); b.innerHTML = '<p class="mut">Cargando…</p>';
     call('devCfg', S.token).then(function (r) {
       var cfg = r.cfg || {}, nuevo = !cfg.init;
-      D = { cfg: { panel: Object.assign({}, cfg.panel || {}), cliente: Object.assign({}, cfg.cliente || {}), tiendas: JSON.parse(JSON.stringify(cfg.tiendas || {})) }, tiendas: r.tiendas || [], init: !!cfg.init, cambios: false };
+      D = { cfg: { panel: Object.assign({}, cfg.panel || {}), cliente: Object.assign({}, cfg.cliente || {}), tiendas: JSON.parse(JSON.stringify(cfg.tiendas || {})) }, tiendas: r.tiendas || [], log: r.log || {}, init: !!cfg.init, cambios: false };
       // suma lo que hoy existe en el sistema (lo que ya estaba al activar: «lista»; lo nuevo después: «prueba»)
       var hp = herramientasDelPanel(), hc = itemsDelCliente();
       Object.keys(hp).forEach(function (k) { if (!D.cfg.panel[k]) { D.cfg.panel[k] = { n: hp[k], e: nuevo ? 'listo' : 'prueba' }; if (!nuevo) D.cambios = true; } });
@@ -191,8 +191,20 @@
       }).join('');
     };
     return L.length ? '<div class="fld"><label>Tienda</label><select id="dv_ts"><option value="*"' + (TSEL === '*' ? ' selected' : '') + '>🌐 Todas las tiendas (' + L.length + ')</option>' + L.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === TSEL ? ' selected' : '') + '>' + esc(t.nombre) + '</option>'; }).join('') + '</select></div>' +
+      estadoConexion(L) +
       (TSEL === '*' ? '<p class="mut" style="margin:0 0 6px">Tildado = <b>todas</b> las tiendas lo ven. Lo que cambies acá se aplica a todas a la vez.</p><div class="row" style="gap:6px;margin-bottom:6px;flex-wrap:wrap"><button class="btn ghost sm" data-todo="1">☑️ Mostrar todo en todas</button><button class="btn ghost sm" data-todo="0">⬜ Ocultar todo en todas</button></div>' : '<p class="mut" style="margin:0 0 6px">Tildado = esa tienda lo ve. Lo que cambies acá queda como excepción solo para esta tienda.</p>') +
       '<div class="row" style="align-items:flex-start;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:260px"><h4 style="margin:6px 0">🧭 Panel</h4>' + fila('panel') + '</div><div style="flex:1;min-width:260px"><h4 style="margin:6px 0">🛍️ Menú de los clientes</h4>' + fila('cliente') + '</div></div>' : '<p class="mut">Todavía no hay otras tiendas.</p>';
+  }
+  function hace(ts) { var m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'recién' : m < 60 ? 'hace ' + m + ' min' : 'hace ' + Math.round(m / 60) + ' h'; }
+  function lineaLog(t) {
+    var g = (D.log || {})[t.id];
+    if (!g) return '<span class="mut">sin conexiones en las últimas horas</span>';
+    if (g.e) return '<span style="color:#b91c1c">⚠️ ' + hace(g.ts) + ': no pudo leer la configuración (' + esc(g.e) + ')</span>';
+    return '<span style="color:#166534">✔ ' + hace(g.ts) + ': ' + (g.n < 0 ? 've todo' : 'se le ocultaron ' + g.n + ' herramientas') + '</span>';
+  }
+  function estadoConexion(L) {
+    if (TSEL === '*') return '<details style="margin:0 0 8px"><summary class="mut">📡 Qué recibió cada tienda la última vez que abrió su panel</summary>' + L.map(function (t) { return '<div style="font-size:13px;padding:3px 0"><b>' + esc(t.nombre) + '</b> · ' + lineaLog(t) + '</div>'; }).join('') + '</details>';
+    var t = L.find(function (x) { return x.id === TSEL; }); return t ? '<p style="font-size:13px;margin:0 0 6px">📡 Último ingreso al panel: ' + lineaLog(t) + '</p>' : '';
   }
   function enlazarTienda(b) {
     var s = document.getElementById('dv_ts'); if (s) s.onchange = function () { TSEL = s.value; pintar(); };
