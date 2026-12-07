@@ -59,12 +59,20 @@
   function elim() { if (ELIM && Date.now() - ELIM_T < 15000) return Promise.resolve(ELIM); return cr('creadorEliminadas').then(function (e) { ELIM = e || {}; ELIM_T = Date.now(); return ELIM; }); }
   function recargar() { ELIM = null; if (typeof crTiendas === 'function') crTiendas(); }
   window.crEliminar = function (id, nombre, codigo) {
-    modal('<h2>🗑️ Eliminar «' + esc(nombre) + '»</h2><p>La tienda queda <b>archivada</b>: nadie puede entrar (ni el dueño ni su equipo), deja de verse en el mapa y en el directorio, y sus datos se guardan. Podés <b>restaurarla</b> cuando quieras desde esta misma lista.</p>' +
+    modal('<h2>🗑️ Borrar «' + esc(nombre) + '»</h2>' +
+      '<p><b>🧨 Borrar para siempre:</b> la tienda desaparece de la plataforma con todos sus datos (productos, pedidos, clientes, usuarios). Su planilla va a la papelera de Google Drive, de donde se puede rescatar 30 días. <b style="color:#b91c1c">No se puede deshacer desde acá.</b></p>' +
+      '<p class="mut"><b>🗂️ Solo archivar:</b> nadie entra y deja de verse, pero los datos quedan y la podés restaurar.</p>' +
       '<div class="fld"><label>Para confirmar, escribí el código de la tienda: <b>' + esc(codigo) + '</b></label><input id="el_c" autocomplete="off"></div>' +
-      '<div class="row" style="gap:8px"><button class="btn red" id="el_ok">Eliminar</button><button class="btn ghost" onclick="closeM()">Cancelar</button></div>');
-    document.getElementById('el_ok').onclick = function () {
+      '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn red" id="el_def">🧨 Borrar para siempre</button><button class="btn ghost" id="el_arch">🗂️ Solo archivar</button><button class="btn ghost" onclick="closeM()">Cancelar</button></div>');
+    var cod = function () { return document.getElementById('el_c').value; };
+    document.getElementById('el_def').onclick = function () {
+      if (!confirm('¿Borrar «' + nombre + '» para siempre, con todos sus datos?')) return;
+      var b = this; b.disabled = true; b.textContent = 'Borrando…';
+      cr('creadorBorrarTiendaDefinitivo', id, cod()).then(function (r) { closeM(); toast('🧨 «' + nombre + '» borrada. Planilla: ' + r.planilla + (r.filas ? ' · ' + r.filas + ' registros borrados' : '')); recargar(); }).catch(function () { b.disabled = false; b.textContent = '🧨 Borrar para siempre'; });
+    };
+    document.getElementById('el_arch').onclick = function () {
       var b = this; b.disabled = true;
-      cr('creadorEliminarTienda', id, document.getElementById('el_c').value).then(function () { closeM(); toast('🗑️ «' + nombre + '» quedó eliminada (archivada). Podés restaurarla.'); recargar(); }).catch(function () { b.disabled = false; });
+      cr('creadorEliminarTienda', id, cod()).then(function () { closeM(); toast('🗂️ «' + nombre + '» archivada. Podés restaurarla o borrarla para siempre.'); recargar(); }).catch(function () { b.disabled = false; });
     };
   };
   window.crRestaurar = function (id, nombre) {
@@ -90,12 +98,12 @@
         var w = document.createElement('span'); w.setAttribute('data-elim', '1');
         if (E[id] && !E[id].borrada) {
           tr.style.opacity = '.6';
-          if (cel) cel.insertAdjacentHTML('beforeend', '<br><span style="color:#b91c1c;font-weight:700;font-size:12px">🗑️ Eliminada el ' + new Date(E[id].fecha).toLocaleDateString('es-AR') + '</span>');
+          if (cel) cel.insertAdjacentHTML('beforeend', '<br><span style="color:#b91c1c;font-weight:700;font-size:12px">🗂️ Archivada el ' + new Date(E[id].fecha).toLocaleDateString('es-AR') + '</span>');
           w.innerHTML = ' <button class="btn sm" type="button">♻️ Restaurar</button> <button class="btn sm red" type="button">🧨 Borrar para siempre</button>';
           w.children[0].onclick = function () { window.crRestaurar(id, nombre); };
           w.children[1].onclick = function () { window.crBorrarDef(id, nombre, codigo); };
         } else {
-          w.innerHTML = ' <button class="btn sm ghost" type="button" style="color:#b91c1c">🗑️ Eliminar</button>';
+          w.innerHTML = ' <button class="btn sm ghost" type="button" style="color:#b91c1c">🗑️ Borrar</button>';
           w.children[0].onclick = function () { window.crEliminar(id, nombre, codigo); };
         }
         td.appendChild(w);
