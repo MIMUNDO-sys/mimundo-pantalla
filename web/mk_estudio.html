@@ -9,10 +9,18 @@
     if (!g || g.__mmFb === true) return;
     var APP = 'https://script.google.com/macros/s/AKfycbyPbWqg4NTqhmZvcP4fkMdlTLgRPMF5Z62ftVvuWn86DIdnfPgJDpK3iW5UPcGWkT3J/exec';
     var DIRECTO = /^(duenoRecuperar|recuperarClaveSolicitar|recuperarClaveConfirmar|devVisible|devVisiblePub|devCfg|devGuardar|permMenu\w+|vp\w+|rec(Crear|Listar|Foto|Resolver)|of(Guardar|Listar)|nv(ComentAviso|Editar)|tvaHorario|creadorAcceso|creadorUsuariosTienda|creadorCambiarDueno|devDuenoDiag)$/;
-    function directo(fn, args, ok, ko, uo) {
+    function modoDirecto() { try { return sessionStorage.getItem('mm_dir') === '1' && !!sessionStorage.getItem('tp_t'); } catch (e) { return false; } }
+    function marcarDirecto() { try { sessionStorage.setItem('mm_dir', '1'); } catch (e) { } }
+    function directo(fn, args, ok, ko, uo, marca) {
       fetch(APP, { method: 'POST', credentials: 'omit', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ __rpc: 1, fn: fn, args: args }) })
         .then(function (r) { return r.json(); })
-        .then(function (j) { if (j && j.ok) { if (ok) ok(j.r, uo); } else if (ko) ko(new Error((j && j.e) || 'Error en el servidor.'), uo); })
+        .then(function (j) {
+          if (j && j.ok) {
+            // si un ingreso o una sesión anduvo solo por Apps Script, desde ahora esta sesión va toda por ahí
+            if (marca && (/^(login|loginDueno|recuperarClaveConfirmar)$/.test(fn) || (fn === 'publicoT' && /^recuperarClaveConfirmar$/.test(String(args[1] || ''))) || !DIRECTO.test(fn))) marcarDirecto();
+            if (ok) ok(j.r, uo);
+          } else if (ko) ko(new Error((j && j.e) || 'Error en el servidor.'), uo);
+        })
         .catch(function () { if (ko) ko(new Error('Sin conexión con la tienda. Revisá tu internet y probá de nuevo.'), uo); });
     }
     function envolver(ok, ko, uo, hayUo) {
@@ -26,12 +34,14 @@
           return function () {
             var a = Array.prototype.slice.call(arguments), r = g;
             // recuperar contraseña: todo el trámite en Apps Script (el código se guarda y se verifica en el mismo lugar)
-            if (DIRECTO.test(k) || (k === 'publicoT' && DIRECTO.test(String(a[1] || '')))) return directo(k, a, ok, ko, uo);
+            if (modoDirecto() || DIRECTO.test(k) || (k === 'publicoT' && DIRECTO.test(String(a[1] || '')))) return directo(k, a, ok, ko, uo, true);
             if (ok) r = r.withSuccessHandler(ok);
             r = r.withFailureHandler(function (e, u) {
               if (e && /Funci[oó]n no disponible\.?$/.test(String(e.message || e))) return directo(k, a, ok, ko, uo);
               // ingreso: si el servidor rápido no reconoce la clave (p. ej. recién cambiada), se confirma con Apps Script
-              if (e && /^(login|loginDueno)$/.test(k) && /incorrect/i.test(String(e.message || e))) return directo(k, a, ok, ko, uo);
+              if (e && /^(login|loginDueno)$/.test(k) && /incorrect/i.test(String(e.message || e))) return directo(k, a, ok, ko, uo, true);
+              // la sesión se creó en Apps Script (ingreso confirmado allá o contraseña recuperada): seguir todo por Apps Script
+              if (e && /Sesi[oó]n vencida|Inici[aá] sesi[oó]n/i.test(String(e.message || e))) return directo(k, a, ok, ko, uo, true);
               if (ko) ko(e, u);
             });
             if (hayUo) r = r.withUserObject(uo);
