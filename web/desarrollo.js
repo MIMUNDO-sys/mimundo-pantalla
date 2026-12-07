@@ -16,11 +16,14 @@
   // ---------------- aplicar lo configurado ----------------
   var VIS = { tok: null, d: null, pub: {}, p: null };
   function visLogueado() {
-    if (!window.S || !S.token) return Promise.resolve(null);
+    if (!(typeof S !== "undefined" && S) || !S.token) return Promise.resolve(null);
     if (VIS.tok === S.token && VIS.d) return Promise.resolve(VIS.d);
     if (VIS.tok === S.token && VIS.p) return VIS.p;
-    VIS.tok = S.token; VIS.p = call('devVisible', S.token).then(function (d) { VIS.d = d; return d; }).catch(function () { VIS.p = null; return null; });
-    return VIS.p;
+    if (VIS.tok !== S.token) { VIS.d = null; try { var c = JSON.parse(localStorage.getItem('mm_devvis') || 'null'); if (c && c.tok === S.token && c.d) VIS.d = c.d; } catch (e) { } }
+    VIS.tok = S.token;
+    var tokAhora = S.token;
+    VIS.p = api('devVisible', S.token).then(function (d) { if (VIS.tok !== tokAhora) return d; VIS.d = d; try { localStorage.setItem('mm_devvis', JSON.stringify({ tok: tokAhora, d: d })); } catch (e) { } aplicarPanel(); return d; }).catch(function () { VIS.p = null; return VIS.d; });
+    return VIS.d ? Promise.resolve(VIS.d) : VIS.p;
   }
   function visPublico(cod) {
     cod = cod || '';
@@ -44,9 +47,16 @@
       var k = clave(b.textContent), o = window.mmDevOculta(k);
       if (o) { if (b.style.display !== 'none') { b.style.display = 'none'; b.setAttribute('data-dev-oculta', '1'); hay = true; } }
       else if (b.getAttribute('data-dev-oculta')) { b.style.display = ''; b.removeAttribute('data-dev-oculta'); }
-      if (o && b.classList.contains('on') && window.S && S.user && S.user.Rol === 'admin' && typeof dbIr === 'function' && typeof TINI !== 'undefined' && S.tab !== TINI) setTimeout(function () { dbIr(TINI); }, 0);
+      if (o && b.classList.contains('on') && (typeof S !== "undefined" && S) && S.user && S.user.Rol === 'admin' && typeof dbIr === 'function' && typeof TINI !== 'undefined' && S.tab !== TINI) setTimeout(function () { dbIr(TINI); }, 0);
     });
     if (hay && typeof window.mmMenuArmar === 'function') window.mmMenuArmar();
+    try {
+      document.querySelectorAll('#pb [onclick*="dbIr("]').forEach(function (el) {
+        var m = String(el.getAttribute('onclick')).match(/dbIr\(\s*'([^']+)'/), t = m && m[1];
+        if (!t && /dbTab\(\s*'des'/.test(el.getAttribute('onclick'))) t = 'desempeño';
+        if (t && window.mmDevOculta(clave(t))) el.style.display = 'none';
+      });
+    } catch (e) { }
   }
   function aplicarNav(d) {
     var nav = document.getElementById('nav'); if (!nav || !d || !d.cliente) return;
@@ -60,7 +70,7 @@
   function aplicar() {
     clearTimeout(pend);
     pend = setTimeout(function () {
-      if (!window.S) return;
+      if (!(typeof S !== "undefined" && S)) return;
       var logueadoPanel = S.user && S.user.Rol !== 'cliente' && S.token;
       if (logueadoPanel) visLogueado().then(function (d) { if (!d) return; aplicarPanel(); aplicarNav(d); });
       else visPublico(S.tc || '').then(function (d) { if (d) aplicarNav(d); });
@@ -79,8 +89,16 @@
     var _p = panel;
     panel = function () {
       try { if (esCreador() && TABS.admin.indexOf(TDEV) < 0) TABS.admin.push(TDEV); if (!esCreador() && TABS.admin.indexOf(TDEV) >= 0) TABS.admin.splice(TABS.admin.indexOf(TDEV), 1); } catch (e) { }
+      // la pestaña abierta no puede ser una oculta
+      try { if (S.user && S.user.Rol !== 'cliente' && S.tab && window.mmDevOculta(clave(S.tab))) { var L0 = (TABS[S.user.Rol] || []).filter(function (t) { return !window.mmDevOculta(clave(t)); }); S.tab = (typeof TINI !== 'undefined' && L0.indexOf(TINI) >= 0) ? TINI : (L0[0] || S.tab); } } catch (e) { }
       return _p.apply(this, arguments);
     };
+    var _tl2 = tabLoad;
+    tabLoad = function (t) {
+      try { if (S.user && S.user.Rol !== 'cliente' && window.mmDevOculta(clave(t))) { if (typeof toast === 'function') toast('Esa sección no está habilitada para tu tienda.', 1); var L1 = (TABS[S.user.Rol] || []).filter(function (x) { return !window.mmDevOculta(clave(x)); }); var dest = (typeof TINI !== 'undefined' && L1.indexOf(TINI) >= 0) ? TINI : L1[0]; if (dest && dest !== t) { S.tab = dest; return panel(); } return; } } catch (e) { }
+      return _tl2.apply(this, arguments);
+    };
+    if (typeof dbIr === 'function') { var _db = dbIr; dbIr = function (t) { try { if (window.mmDevOculta(clave(t))) return toast('Esa sección no está habilitada para tu tienda.', 1); } catch (e) { } return _db.apply(this, arguments); }; }
   })();
 
   var D = null, TAB = 'panel';
