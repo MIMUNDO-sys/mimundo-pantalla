@@ -8,7 +8,7 @@
     var g = window.google && google.script && google.script.run;
     if (!g || g.__mmFb === true) return;
     var APP = 'https://script.google.com/macros/s/AKfycbyPbWqg4NTqhmZvcP4fkMdlTLgRPMF5Z62ftVvuWn86DIdnfPgJDpK3iW5UPcGWkT3J/exec';
-    var DIRECTO = /^(duenoRecuperar|recuperarClaveSolicitar|recuperarClaveConfirmar|devVisible|devVisiblePub|devCfg|devGuardar|permMenu\w+|vp\w+|rec(Crear|Listar|Foto|Resolver)|of(Guardar|Listar)|nv(ComentAviso|Editar)|tvaHorario|creadorAcceso|creadorUsuariosTienda|creadorCambiarDueno|devDuenoDiag)$/;
+    var DIRECTO = /^(login|loginDueno|registrar|duenoRecuperar|recuperarClaveSolicitar|recuperarClaveConfirmar|devVisible|devVisiblePub|devCfg|devGuardar|permMenu\w+|vp\w+|rec(Crear|Listar|Foto|Resolver)|of(Guardar|Listar)|nv(ComentAviso|Editar)|tvaHorario|creadorAcceso|creadorUsuariosTienda|creadorCambiarDueno|devDuenoDiag)$/;
     function modoDirecto() { try { return sessionStorage.getItem('mm_dir') === '1' && !!sessionStorage.getItem('tp_t'); } catch (e) { return false; } }
     function marcarDirecto() { try { sessionStorage.setItem('mm_dir', '1'); } catch (e) { } }
     var VENC = /Sesi[oó]n vencida|Inici[aá] sesi[oó]n/i;
@@ -18,7 +18,7 @@
         .then(function (j) {
           if (j && j.ok) {
             // si un ingreso o una sesión anduvo solo por Apps Script, desde ahora esta sesión va toda por ahí
-            if (marca && (/^(login|loginDueno|recuperarClaveConfirmar)$/.test(fn) || (fn === 'publicoT' && /^recuperarClaveConfirmar$/.test(String(args[1] || ''))) || !DIRECTO.test(fn))) marcarDirecto();
+            if (marca && !DIRECTO.test(fn) && fn !== 'publicoT') marcarDirecto();
             if (ok) ok(j.r, uo);
           } else if (alt && VENC.test(String((j && j.e) || ''))) alt();   // Apps Script no conoce esta sesión: probar por el servidor rápido
           else if (ko) ko(new Error((j && j.e) || 'Error en el servidor.'), uo);
