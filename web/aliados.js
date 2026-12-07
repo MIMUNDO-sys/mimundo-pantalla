@@ -108,7 +108,7 @@
       + '<label>Logo (link a la imagen, opcional)</label><input id="al_l" inputmode="url" maxlength="300" placeholder="https://…/logo.png">'
       + '<label>Dirección física (si tenés local; si no, dejalo vacío)</label><input id="al_di" maxlength="160" placeholder="Av. San Martín 1234">'
       + '<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="al_gps" style="width:auto"> 📍 Estoy en el local: usar mi ubicación actual</label>'
-      + '<div class="row2"><div><label>Tu nombre</label><input id="al_co" maxlength="80"></div><div><label>WhatsApp</label><input id="al_te" inputmode="tel" maxlength="20"></div></div>'
+      + '<div class="row2"><div><label>Persona de contacto *</label><input id="al_co" maxlength="60"></div><div><label>WhatsApp</label><input id="al_te" inputmode="tel" maxlength="20"></div></div>'
       + '<label>Correo</label><input id="al_em" type="email" maxlength="120">'
       + '<input id="al_web" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;width:1px;height:1px" aria-hidden="true">'
       + '<p class="mut" style="font-size:12px">Tu correo y WhatsApp no se publican: son para contactarte.</p>'
@@ -118,11 +118,20 @@
       var o = { nombre: g('al_n'), tipo: g('al_t'), ciudad: g('al_ci'), url: g('al_u'), descripcion: g('al_d'), logo: g('al_l'), direccion: g('al_di'), contacto: g('al_co'), telefono: g('al_te'), email: g('al_em'), web: g('al_web') };
       if (o.nombre.trim().length < 2) return aviso('Escribí el nombre de tu plataforma.', 1);
       if (!o.url.trim()) return aviso('Escribí el link de tu plataforma.', 1);
+      if (o.contacto.trim().length < 2) return aviso('Escribí el nombre de la persona de contacto.', 1);
+      if (!o.email.trim() && o.telefono.replace(/\D/g, '').length < 8) return aviso('Dejá un correo o un WhatsApp para contactarte.', 1);
+      if (!/^https?:\/\//i.test(o.url.trim())) o.url = 'https://' + o.url.trim();
       b.disabled = true; b.textContent = 'Enviando…';
       var gps = document.getElementById('al_gps').checked;
       (gps && navigator.geolocation ? new Promise(function (ok) { navigator.geolocation.getCurrentPosition(function (p) { ok(p.coords); }, function () { ok(null); }, { enableHighAccuracy: true, timeout: 12000 }); }) : Promise.resolve(null)).then(function (c) {
         if (c) { o.lat = c.latitude; o.lng = c.longitude; }
-        return rpc('alSolicitar', o);
+        // la solicitud va al panel del creador › Aliados (como siempre)
+        return fetch('/al/api/solicitar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: o.nombre, tipo: o.tipo, url: o.url, descripcion: o.descripcion, ciudad: o.ciudad, contacto: o.contacto, email: o.email, tel: o.telefono }) })
+          .then(function (r) { return r.json(); }).then(function (j) {
+            if (!j || !j.ok) throw new Error((j && j.e) || 'No se pudo enviar la solicitud.');
+            // dirección / ubicación / logo: se guardan acá para el mapa
+            if (o.direccion || o.lat != null || o.logo) return rpc('alSolicitar', Object.assign({}, o, { soloUbicacion: true })).catch(function () { });
+          });
       }).then(function () {
         modal('<div style="text-align:center"><div style="font-size:48px">🤝</div><h2>¡Gracias! Recibimos tu solicitud</h2><p class="mut">La revisamos y te contactamos. Cuando esté aprobada, tu plataforma aparece en la portada con su link' + (o.direccion || o.lat ? ' y en el mapa' : '') + '.</p><button class="btn" onclick="closeM()">Listo</button></div>');
       }).catch(function (x) { b.disabled = false; b.textContent = 'Enviar solicitud'; aviso(x.message, 1); });
@@ -135,20 +144,56 @@
   // ---------- panel del creador: 🤝 Aliados ----------
   function cr() { return typeof crc === 'function' ? crc.apply(null, arguments) : Promise.reject(new Error('Abrí el panel del creador.')); }
   var EST = { pendiente: ['⏳ Pendiente', '#fef3c7', '#92400e'], aprobado: ['✅ Publicada', '#dcfce7', '#166534'], rechazado: ['❌ Rechazada', '#fee2e2', '#b91c1c'] };
-  var AF = 'pendiente', AD = [];
+  var AF = '', AD = [];
   function admin() {
     css();
-    modal('<div class="al-adm"><h2 style="margin-top:0">🤝 Plataformas aliadas</h2><p class="mut">Las que aprobás aparecen en la portada; si tienen dirección o ubicación, también en el mapa.</p><div class="row" style="gap:6px;flex-wrap:wrap" id="ala_f"></div><div id="ala_l"><p class="mut">Cargando…</p></div><div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="ala_nu">➕ Agregar una a mano</button><button class="btn ghost" onclick="closeM()">Cerrar</button></div></div>', true);
+    modal('<div class="al-adm"><h2 style="margin-top:0">🤝 Plataformas aliadas</h2><p class="mut">Las aprobadas aparecen en la portada; si tienen dirección o ubicación, también en el mapa.</p><div id="ala_w"><p class="mut">Cargando…</p></div><h3 style="margin:14px 0 4px">✋ Cargadas a mano</h3><div class="row" style="gap:6px;flex-wrap:wrap" id="ala_f"></div><div id="ala_l"><p class="mut">Cargando…</p></div><div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="ala_nu">➕ Agregar una a mano</button><button class="btn ghost" onclick="closeM()">Cerrar</button></div></div>', true);
     document.getElementById('ala_nu').onclick = function () { editar(null); };
     pintar();
   }
+  function pintarWeb() {
+    var w = document.getElementById('ala_w'); if (!w) return;
+    A.lista = null;
+    rpc('alLista').then(function (d) {
+      A.lista = (d && d.aliados) || []; if (d && d.tipos) A.tipos = d.tipos;
+      var L = A.lista.filter(function (a) { return a.web; });
+      w.innerHTML = '<h3 style="margin:8px 0 4px">📍 Aprobadas en la pestaña Aliados (' + L.length + ')</h3><p class="mut" style="margin:0 0 6px;font-size:13px">Se aprueban en la pestaña <b>🤝 Aliados</b> del panel. Acá les ponés la dirección para que salgan en el mapa, el logo y si van destacadas.</p>'
+        + (L.length ? L.map(function (a) {
+          return '<div class="it"><b>' + (a.destacado ? '⭐ ' : '') + e(a.nombre) + '</b> <small class="mut">' + e(A.tipos[a.tipo] || a.tipo || '') + (a.ciudad ? ' · ' + e(a.ciudad) : '') + '</small>'
+            + '<div style="font-size:13px">' + (a.lat != null ? '📍 En el mapa' + (a.direccion ? ': ' + e(a.direccion) : '') : '🌐 Solo en la sección (sin dirección)') + '</div>'
+            + '<div class="row" style="gap:6px;margin-top:6px"><button class="btn sm" data-ub="' + e(a.id) + '">' + (a.lat != null ? '✏️ Cambiar ubicación' : '📍 Ubicar en el mapa') + '</button></div></div>';
+        }).join('') : '<p class="mut">No hay aprobadas todavía.</p>') + (d && d.web === false ? '<p class="mut">⚠️ No se pudo leer la lista de la web en este momento.</p>' : '');
+      w.querySelectorAll('[data-ub]').forEach(function (b) { b.onclick = function () { ubicar(A.lista.find(function (x) { return x.id === b.getAttribute('data-ub'); })); }; });
+      seccion(true); mapa();
+    }).catch(function (x) { w.innerHTML = '<p class="mut">' + e(x.message) + '</p>'; });
+  }
+  function ubicar(a) {
+    modal('<div class="al-f"><h2 style="margin-top:0">📍 ' + e(a.nombre) + '</h2><p class="mut">Si tiene local, poné la dirección: aparece en el mapa. Si es solo online, dejala vacía y sale en la sección.</p>'
+      + '<label>Dirección física</label><input id="au_di" maxlength="160" value="' + e(a.direccion || '') + '" placeholder="Av. San Martín 1234">'
+      + '<label>Ciudad</label><input id="au_ci" maxlength="60" value="' + e(a.ciudad || '') + '">'
+      + '<div class="row2"><div><label>Latitud</label><input id="au_la" inputmode="decimal" value="' + (a.lat != null ? a.lat : '') + '"></div><div><label>Longitud</label><input id="au_lo" inputmode="decimal" value="' + (a.lng != null ? a.lng : '') + '"></div></div>'
+      + '<p class="mut" style="font-size:12px">Dejá latitud y longitud vacías para que se ubique sola con la dirección, o pegá las coordenadas de Google Maps (ej: -26.40, -54.62) en Latitud.</p>'
+      + '<label>Logo (link a imagen, opcional)</label><input id="au_l" maxlength="300" value="' + e(a.logo || '') + '">'
+      + '<label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="au_de" style="width:auto"' + (a.destacado ? ' checked' : '') + '> ⭐ Destacada (aparece primera)</label>'
+      + '<div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="au_ok">Guardar</button><button class="btn ghost" id="au_x">Volver</button></div></div>', true);
+    var g = function (i) { return document.getElementById(i).value; };
+    document.getElementById('au_x').onclick = admin;
+    document.getElementById('au_ok').onclick = function () {
+      var la = g('au_la').trim(), lo = g('au_lo').trim(), mm = la.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/); if (mm) { la = mm[1]; lo = mm[2]; }
+      var b = this; b.disabled = true;
+      cr('creadorAliadoGuardar', a.ref || '', { nombre: a.nombre, tipo: a.tipo, url: a.url, descripcion: a.descripcion, ciudad: g('au_ci'), direccion: g('au_di'), lat: la, lng: lo, logo: g('au_l'), destacado: document.getElementById('au_de').checked, estado: 'ubicacion' })
+        .then(function (r) { aviso(r.lat != null ? '📍 «' + a.nombre + '» ya está en el mapa' : (g('au_di') ? '⚠️ No se encontró la dirección: pegá las coordenadas de Google Maps' : 'Guardado: sale en la sección (sin mapa)')); admin(); })
+        .catch(function () { b.disabled = false; });
+    };
+  }
   function pintar() {
+    pintarWeb();
     var f = document.getElementById('ala_f'); if (!f) return;
     f.innerHTML = [['pendiente', '⏳ Pendientes'], ['aprobado', '✅ Publicadas'], ['rechazado', '❌ Rechazadas'], ['', 'Todas']].map(function (x) { return '<button class="btn sm ' + (AF === x[0] ? '' : 'ghost') + '" data-f="' + x[0] + '">' + x[1] + '</button>'; }).join('');
     f.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { AF = b.getAttribute('data-f'); pintar(); }; });
     var l = document.getElementById('ala_l'); l.innerHTML = '<p class="mut">Cargando…</p>';
     cr('creadorAliados', AF).then(function (L) {
-      AD = L;
+      L = L.filter(function (a) { return a.estado !== 'ubicacion'; }); AD = L;
       l.innerHTML = L.length ? L.map(function (a) {
         var es = EST[a.estado] || EST.pendiente;
         return '<div class="it' + (a.estado === 'pendiente' ? ' pend' : '') + '"><div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap"><b>' + (a.destacado ? '⭐ ' : '') + e(a.nombre) + '<span class="pill" style="background:' + es[1] + ';color:' + es[2] + '">' + es[0] + '</span></b><small class="mut">' + new Date(a.ts).toLocaleDateString('es-AR') + ' · 👆 ' + a.clics + ' clics</small></div>'
@@ -199,7 +244,7 @@
   window.crAliados = admin;
   function boton() {
     var t = document.getElementById('cr_b'); if (!t || document.getElementById('cr_al')) return;
-    var b = document.createElement('button'); b.id = 'cr_al'; b.className = 'btn sm ghost'; b.type = 'button'; b.textContent = '🤝 Aliados'; b.style.margin = '0 6px 8px 0';
+    var b = document.createElement('button'); b.id = 'cr_al'; b.className = 'btn sm ghost'; b.type = 'button'; b.textContent = '📍 Aliados en el mapa'; b.style.margin = '0 6px 8px 0';
     b.onclick = admin; t.parentNode.insertBefore(b, t);
   }
   var pb = null; new MutationObserver(function () { clearTimeout(pb); pb = setTimeout(boton, 200); }).observe(document.documentElement, { childList: true, subtree: true });
