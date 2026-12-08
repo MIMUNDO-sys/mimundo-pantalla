@@ -2292,6 +2292,7 @@
     '.mve-capa{display:flex;align-items:center;gap:6px;border:1px solid #e2e8f0;border-radius:8px;padding:6px;margin-bottom:5px;cursor:pointer;font-size:13px}.mve-capa.on{border-color:#2563eb;background:#eff6ff}.mve-capa span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.mve-stk{display:flex;flex-wrap:wrap;gap:4px}.mve-stk button{font-size:22px;border:1px solid #e2e8f0;background:#fff;border-radius:8px;width:40px;height:40px;cursor:pointer}' +
     '.mve-est{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.mve-est button{text-align:left;border:2px solid #e2e8f0;border-radius:12px;padding:10px;background:#fff;cursor:pointer;font:inherit}.mve-est button.on{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15)}.mve-est b{display:block}.mve-est small{color:#64748b}' +
+    '.mve-chk{display:flex!important;gap:8px;align-items:center;font-size:14px;margin:4px 0 10px;grid-template-columns:none!important}.mve-chk input{width:auto!important;margin:0!important;flex:none}' +
     '.mve-mod{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:99980;display:flex;align-items:center;justify-content:center;padding:12px}' +
     '.mve-modc{background:#fff;border-radius:16px;padding:16px;max-width:720px;width:100%;max-height:90vh;overflow:auto;position:relative}' +
     '.mve-x{position:absolute;top:8px;right:10px;border:0;background:#f1f5f9;border-radius:50%;width:32px;height:32px;cursor:pointer;font-size:16px}' +
@@ -2764,7 +2765,7 @@
       '<b>3️⃣ 📸 Tus fotos y videos reales</b> <span class="mve-mut">(opcional): lo que va en el video (productos, el local, góndolas)</span>' +
       '<div data-mat style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"></div></div>' +
       '<div class="mve-fila" style="margin-top:8px">' + campo('Cantidad de escenas', '<select data-n><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>') + campo('Imágenes', '<select data-img><option value="1">Crear imágenes con IA</option><option value="0">Solo textos (yo pongo las fotos)</option><option value="base" disabled>Usar mi video de referencia de base</option></select>') + '</div>' +
-      '<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-bottom:8px"><input type="checkbox" data-rep checked> Reemplazar las escenas actuales</label>' +
+      '<label class="mve-chk"><input type="checkbox" data-rep checked> Reemplazar las escenas actuales</label>' +
       '<button class="mve-b mve-ia" style="width:100%;padding:11px">✨ Armar video</button><div data-r></div>');
     var ta = m.querySelector('textarea'), r = m.querySelector('[data-r]'), ins = m.querySelector('[data-insp]'), selN = m.querySelector('[data-n]'), selImg = m.querySelector('[data-img]');
     var REF = null, REFV = null, LINK = null, MAT = [];
