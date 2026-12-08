@@ -1136,8 +1136,16 @@
       var lista = mat.map(function (f) { return f.src; }).concat(refs.map(function (f) { return f.src; }), aprImgs.map(function (a) { return a.img; }));
       Promise.all(lista.map(function (src) { return achicar(src, 768); })).then(function (imgs) {
         imgs = imgs.filter(Boolean);
-        return ia.diseno({ pedido: pedidoTxt, modo: E.modo, fondoIA: fondoIA, imagenes: imgs, tam: { w: d.w, h: d.h } })
-          .catch(function (e) { if (imgs.length > 3) return ia.diseno({ pedido: pedidoTxt, modo: E.modo, fondoIA: fondoIA, imagenes: imgs.slice(0, 3), tam: { w: d.w, h: d.h } }); throw e; });
+        var cuerpo = function (ped, im) { return { pedido: ped, modo: E.modo, fondoIA: fondoIA, imagenes: im, tam: { w: d.w, h: d.h } }; };
+        var JSONSOLO = '\n\nIMPORTANTE: respondé únicamente con el JSON pedido, sin ningún texto antes ni después.';
+        var corto = (q.value.trim() || 'Una publicación atractiva con el material que adjunto.') + (roles.length ? '\n' + roles.join('\n') : '') + JSONSOLO;
+        var esJson = function (e) { return /JSON|position|Unexpected|token/i.test(String(e && e.message || e)); };
+        // 1) pedido completo · 2) si la IA contestó mal (texto de más), otra vez pidiendo solo JSON · 3) pedido corto y menos imágenes
+        return ia.diseno(cuerpo(pedidoTxt, imgs))
+          .catch(function (e) { if (!esJson(e) && imgs.length <= 3) throw e; res.innerHTML = '<div class="est-cargando"><b>🎨</b>Ajustando la respuesta de la IA…</div>'; return ia.diseno(cuerpo(pedidoTxt + JSONSOLO, imgs.slice(0, 3))); })
+          .catch(function (e) { if (!esJson(e)) throw e; return ia.diseno(cuerpo(corto, imgs.slice(0, Math.min(3, mat.length + 1)))); })
+          .catch(function (e) { if (!esJson(e)) throw e; return ia.diseno(cuerpo((q.value.trim() || 'Publicación de oferta para un supermercado') + JSONSOLO, imgs.slice(0, mat.length ? mat.length : 0).slice(0, 2))); })
+          .catch(function (e) { if (esJson(e)) throw new Error('La IA respondió con un error. Probá de nuevo o escribí el pedido más corto.'); throw e; });
       }).then(function (r) {
         res.innerHTML = (r.consejo ? '<p class="est-mut" style="margin:10px 0 0">💡 ' + esc(r.consejo) + '</p>' : '') + '<div class="est-res"></div>';
         var g = res.querySelector('.est-res');
@@ -1486,6 +1494,8 @@
       '.est-b{border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:9px;padding:7px 11px;font-size:14px;cursor:pointer;white-space:nowrap}' +
       '.est-ia{background:linear-gradient(135deg,#7c3aed,#0ea5e9);color:#fff;border:0;font-weight:700}.est-ia:hover{filter:brightness(1.1);background:linear-gradient(135deg,#7c3aed,#0ea5e9)}' +
       '.est-iat{display:flex;gap:6px;margin:6px 0 10px}.est-iat button{flex:1;border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px;cursor:pointer;font-weight:600}.est-iat button.on{background:#0f172a;color:#fff;border-color:#0f172a}' +
+      '.est-chk{display:flex!important;gap:8px;align-items:center;font-size:14px;margin:8px 0;grid-template-columns:none!important}.est-chk input{width:auto!important;margin:0!important;flex:none}' +
+      '.est-modal .est-ia,.est .est-ia{background:linear-gradient(135deg,#7c3aed,#0ea5e9)!important;color:#fff!important;border:0!important}' +
       '.est-sub{margin:10px 0 2px;font-size:14px}.est-ref{border:1px dashed #a78bfa;border-radius:12px;padding:8px 10px;margin:8px 0;background:#faf5ff}.est-ref .est-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.est-ref .est-in{flex:1;min-width:180px}' +
       '.est-in{border:1px solid #cbd5e1;border-radius:9px;padding:7px 9px;font:14px system-ui;box-sizing:border-box}.est-base,.est-apr{border:1px solid #e2e8f0;border-radius:12px;padding:8px 10px;margin:6px 0;background:#f8fafc}.est-base summary,.est-apr summary{cursor:pointer;font-weight:600}' +
       '.est-apri{display:flex;gap:8px;align-items:center;margin:5px 0}.est-apri img,.est-apric{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none;display:grid;place-items:center;background:#ede9fe;font-size:20px}.est-apri .est-in{flex:1;min-width:0}' +
