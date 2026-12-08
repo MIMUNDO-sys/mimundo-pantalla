@@ -108,14 +108,15 @@
   var REC = null;
   function voz(n, b) {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return aviso('Tu navegador no permite buscar por voz. Probá con Chrome, o usá el micrófono del teclado del celular.');
+    if (!SR) { n.focus(); return aviso('🎤 Acá la búsqueda por voz se hace con el teclado: tocá el micrófono 🎤 del teclado del celular y dictá lo que buscás.'); }
     if (REC) { try { REC.stop(); } catch (x) { } return; }
     var r = new SR(); REC = r; r.lang = 'es-AR'; r.interimResults = true; r.maxAlternatives = 1; r.continuous = false;
     var ph = n.placeholder; n.placeholder = '🎤 Te escucho… decí qué buscás'; b.style.background = '#fee2e2'; n.value = '';
     r.onresult = function (ev) { var t = ''; for (var i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript; n.value = t.replace(/[.¿?¡!]/g, '').trim(); if (ev.results[ev.results.length - 1].isFinal) buscar(n.value); };
-    r.onerror = function (ev) { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') aviso('Permití el micrófono para buscar por voz.', 1); else if (ev.error === 'no-speech') aviso('No escuché nada. Tocá 🎤 y hablá.'); };
+    r.onerror = function (ev) { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { if (window.mmPermisoAyuda) window.mmPermisoAyuda('microfono', function () { voz(n, b); }, 'Para buscar hablando hace falta el micrófono. Activá el permiso así:'); else aviso('Permití el micrófono para buscar por voz.', 1); } else if (ev.error === 'no-speech') aviso('No escuché nada. Tocá 🎤 y hablá.'); else if (ev.error === 'network') aviso('La búsqueda por voz necesita internet. Revisá la conexión.', 1); };
     r.onend = function () { REC = null; n.placeholder = ph; b.style.background = '#f1f5f9'; if (n.value) { buscar(n.value); n.focus(); } };
-    try { r.start(); } catch (x) { REC = null; n.placeholder = ph; b.style.background = '#f1f5f9'; }
+    var arrancar = function () { try { r.start(); } catch (x) { REC = null; n.placeholder = ph; b.style.background = '#f1f5f9'; } };
+    if (window.mmPermiso) window.mmPermiso('microfono', 'Para buscar hablando hace falta el micrófono. Activá el permiso así:').then(function (ok) { if (ok) arrancar(); else { REC = null; n.placeholder = ph; b.style.background = '#f1f5f9'; } }); else arrancar();
   }
   function aviso(m, x) { try { toast(m, x); } catch (y) { alert(m); } }
   function zxing() {
