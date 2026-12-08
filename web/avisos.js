@@ -91,13 +91,13 @@
     box.querySelectorAll('.av-it:not(.mm-it)').forEach(function (x) { x.style.display = VER_MIOS ? 'none' : ''; });
     var vac = box.querySelector('.av-vac'); if (vac) vac.style.display = (VER_MIOS || nl) ? 'none' : '';
     // lista de los nuestros, arriba de todo
-    var mi = document.getElementById('mm_av');
+    var mi = document.getElementById('mm_avnv');
     var V = L.filter(function (a) { return !a.l || conLeidos || VER_MIOS; }).slice(0, VER_MIOS ? 100 : 30);
     var html = V.length ? '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 2px"><b style="font-size:15px">🆕 Notificaciones recientes' + (nl ? ' · <span style="color:#16a34a">' + nl + ' sin leer</span>' : '') + '</b>' + (nl ? '<button class="btn ghost sm" data-mmtl>✓ Marcar como leídas</button>' : '') + '</div>'
       + V.map(function (a) {
         return '<div class="av-it mm-it ' + (a.l ? 'leido' : 'amarillo') + '" data-mmid="' + a.id + '" style="cursor:pointer;' + (a.l ? '' : 'border-left-color:#22c55e;background:#f0fdf4;box-shadow:0 0 0 2px #bbf7d0') + '"><div class="ic">' + esc(a.ic || '🔔') + '</div><div class="tx"><b>' + (a.l ? '' : '<span style="background:#22c55e;color:#fff;border-radius:999px;padding:1px 7px;font-size:11px;margin-right:6px;vertical-align:middle">NUEVO</span>') + esc(a.t) + '</b><small>' + esc(a.x || '') + ' · ' + cuando(a.ts) + '</small><div class="ac">' + (a.a ? '<button class="btn sm" data-mmir>Ver</button>' : '') + (a.l ? '' : '<button class="btn ghost sm" data-mmle>✓ Leído</button>') + '</div></div></div>';
       }).join('') : (VER_MIOS ? '<div class="av-vac"><b>✅</b>No hay notificaciones nuevas.</div>' : '');
-    if (!mi) { mi = document.createElement('div'); mi.id = 'mm_av'; var fila = (document.getElementById('av_lei') || {}).closest ? document.getElementById('av_lei').closest('.row') : null; var ref = fila || ch; if (ref && ref.parentNode) ref.parentNode.insertBefore(mi, ref.nextSibling); else box.appendChild(mi); }
+    if (!mi) { mi = document.createElement('div'); mi.id = 'mm_avnv'; var fila = (document.getElementById('av_lei') || {}).closest ? document.getElementById('av_lei').closest('.row') : null; var ref = fila || ch; if (ref && ref.parentNode) ref.parentNode.insertBefore(mi, ref.nextSibling); else box.appendChild(mi); }
     if (mi.__h !== html) { mi.__h = html; mi.innerHTML = html; }
     var tl = mi.querySelector('[data-mmtl]'); if (tl) tl.onclick = function (ev) { ev.stopPropagation(); guardar(leer().map(function (a) { a.l = 1; return a; })); marca(); enCentro(); };
     mi.querySelectorAll('[data-mmid]').forEach(function (d) {
@@ -108,7 +108,7 @@
     });
   }
   var pc = null; new MutationObserver(function (ms) {
-    if (ms.every(function (m) { return m.target && m.target.closest && m.target.closest('#mm_av'); })) return;
+    if (ms.every(function (m) { return m.target && m.target.closest && m.target.closest('#mm_avnv'); })) return;
     clearTimeout(pc); pc = setTimeout(function () { try { enCentro(); } catch (x) { } }, 60);
   }).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('change', function (ev) { if (ev.target && ev.target.id === 'av_lei') setTimeout(enCentro, 80); });
