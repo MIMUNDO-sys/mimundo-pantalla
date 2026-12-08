@@ -502,8 +502,8 @@
       '  <button class="est-b" data-a="fondo">🎨 Fondo</button>' +
       (E.op.productos ? '  <button class="est-b" data-a="producto">📦 Producto</button>' : '') +
       '  <span class="est-sep"></span>' +
-      '  <button class="est-b" data-a="deshacer" title="Deshacer (Ctrl+Z)">↶</button>' +
-      '  <button class="est-b" data-a="rehacer" title="Rehacer (Ctrl+Y)">↷</button>' +
+      '  <button class="est-b" data-a="deshacer" title="Deshacer (Ctrl+Z)">↶ Deshacer</button>' +
+      '  <button class="est-b" data-a="rehacer" title="Rehacer (Ctrl+Y)">↷ Rehacer</button>' +
       '  <button class="est-b" data-a="vaciar" title="Borrar todo el contenido">🗑️ Vaciar hoja</button>' +
       '  <span class="est-esp"></span>' +
       '  <button class="est-b" data-a="guardar">💾 Guardar</button>' +
@@ -2220,6 +2220,8 @@
       '<div class="mve-bar">' +
       ' <input class="mve-in" data-nom style="flex:1 1 180px;min-width:140px" title="Nombre del video">' +
       ' <select class="mve-in" data-fmt>' + Object.keys(FMT).map(function (k) { return '<option value="' + k + '">' + FMT[k].n + '</option>'; }).join('') + '</select>' +
+      ' <button class="mve-b" data-a="deshacer" title="Deshacer (Ctrl+Z)">↶ Deshacer</button>' +
+      ' <button class="mve-b" data-a="rehacer" title="Rehacer (Ctrl+Y)">↷ Rehacer</button>' +
       ' <button class="mve-b" data-a="estilo">🎨 Estilo</button>' +
       ' <button class="mve-b mve-ia" data-a="ia">🤖 Armar con IA</button>' +
       ' <button class="mve-b" data-a="nuevo">➕ Nuevo</button>' +
@@ -2263,6 +2265,17 @@
   Ed.prototype.medidas = function () { var f = FMT[this.P.fmt] || FMT.vertical; this.W = f.w; this.H = f.h; this.cv.width = f.w; this.cv.height = f.h; };
   Ed.prototype.cargar = function (p) {
     var E = this; E.parar(); E.P = p; E.esc = 0; E.sel = null; E.t = 0;
+    E.hist = []; E.fut = []; E._ult = JSON.stringify(p); E._tH = 0; E.botonesHist();
+    if (!E._tecla) {
+      E._tecla = function (ev) {
+        if (!document.body.contains(E.cont) || !(ev.ctrlKey || ev.metaKey)) return;
+        var t = ev.target && ev.target.tagName; if (t === 'INPUT' || t === 'TEXTAREA' || (ev.target && ev.target.isContentEditable)) return;
+        var k = String(ev.key).toLowerCase();
+        if (k === 'z') { ev.preventDefault(); E.accion(ev.shiftKey ? 'rehacer' : 'deshacer'); }
+        else if (k === 'y') { ev.preventDefault(); E.accion('rehacer'); }
+      };
+      document.addEventListener('keydown', E._tecla);
+    }
     try { localStorage.setItem('mm_ve_ult', p.id); } catch (e) { }
     E.cont.querySelector('[data-nom]').value = p.nombre; E.cont.querySelector('[data-fmt]').value = p.fmt;
     E.medidas();
@@ -2276,7 +2289,27 @@
     var E = this; clearTimeout(E._g);
     E._g = setTimeout(function () { E.P.cambiado = Date.now(); DBX.guardarProy(JSON.parse(JSON.stringify(E.P))).catch(function () { }); }, 500);
   };
-  Ed.prototype.cambio = function (todo) { this.guardar(); if (todo) this.mostrarTodo(); else { this.dibujar(); this.miniaturas(); this.actualizarTL(); } };
+  // ---------- deshacer / rehacer (guarda cada cambio; los movimientos seguidos cuentan como uno solo)
+  Ed.prototype.botonesHist = function () {
+    var E = this, d = E.cont && E.cont.querySelector('[data-a="deshacer"]'), r = E.cont && E.cont.querySelector('[data-a="rehacer"]');
+    if (d) { d.disabled = !(E.hist && E.hist.length); d.style.opacity = d.disabled ? 0.45 : 1; }
+    if (r) { r.disabled = !(E.fut && E.fut.length); r.style.opacity = r.disabled ? 0.45 : 1; }
+  };
+  Ed.prototype.anotar = function () {
+    var E = this; if (!E.P || E._volviendo) return;
+    var s = JSON.stringify(E.P); if (s === E._ult) return;
+    var ahora = Date.now();
+    if (!E._tH || ahora - E._tH > 400) { E.hist.push(E._ult); if (E.hist.length > 80) E.hist.shift(); }
+    E._tH = ahora; E.fut = []; E._ult = s; E.botonesHist();
+  };
+  Ed.prototype.volver = function (desde, hacia) {
+    var E = this; if (!desde.length) return;
+    hacia.push(JSON.stringify(E.P)); var prev = JSON.parse(desde.pop());
+    E._volviendo = true;
+    try { E.parar(); E.P = prev; E.esc = Math.max(0, Math.min(E.esc, E.P.escenas.length - 1)); E.sel = null; E._ult = JSON.stringify(prev); E._tH = 0; E.cambio(true); } finally { E._volviendo = false; }
+    E.botonesHist();
+  };
+  Ed.prototype.cambio = function (todo) { this.anotar(); this.guardar(); if (todo) this.mostrarTodo(); else { this.dibujar(); this.miniaturas(); this.actualizarTL(); } };
   Ed.prototype.mostrarTodo = function () { this.lista && this.listaEscenas(); this.mostrarPanel(); this.actualizarTL(); this.irA(this.t); };
   Ed.prototype.actualizarTL = function () {
     if (!this.P) return;
@@ -2503,6 +2536,8 @@
   Ed.prototype.accion = function (a) {
     var E = this, P = E.P;
     if (a === 'play') return E.play ? E.parar() : E.reproducir();
+    if (a === 'deshacer') { if (!E.hist || !E.hist.length) return aviso('No hay nada para deshacer.'); return E.volver(E.hist, E.fut); }
+    if (a === 'rehacer') { if (!E.fut || !E.fut.length) return aviso('No hay nada para rehacer.'); return E.volver(E.fut, E.hist); }
     if (a === 'addfoto') return E.elegirArchivo('image/*,video/*', true, function (keys) {
       E.agregarEscenas(keys.map(function (k) { var m = MEDIA[k], d = 3; if (m.tipo === 'video' && m.el && m.el.duration) d = Math.min(15, Math.round(m.el.duration * 2) / 2); return { src: k, dur: d }; }));
     });

@@ -434,8 +434,8 @@
       '  <button class="est-b" data-a="fondo">🎨 Fondo</button>' +
       (E.op.productos ? '  <button class="est-b" data-a="producto">📦 Producto</button>' : '') +
       '  <span class="est-sep"></span>' +
-      '  <button class="est-b" data-a="deshacer" title="Deshacer (Ctrl+Z)">↶</button>' +
-      '  <button class="est-b" data-a="rehacer" title="Rehacer (Ctrl+Y)">↷</button>' +
+      '  <button class="est-b" data-a="deshacer" title="Deshacer (Ctrl+Z)">↶ Deshacer</button>' +
+      '  <button class="est-b" data-a="rehacer" title="Rehacer (Ctrl+Y)">↷ Rehacer</button>' +
       '  <button class="est-b" data-a="vaciar" title="Borrar todo el contenido">🗑️ Vaciar hoja</button>' +
       '  <span class="est-esp"></span>' +
       '  <button class="est-b" data-a="guardar">💾 Guardar</button>' +
