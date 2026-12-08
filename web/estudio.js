@@ -481,7 +481,10 @@
     else if (!E.op.sinAuto) { try { auto = JSON.parse(localStorage.getItem('mm_est_auto_' + E.modo) || 'null'); } catch (e) { } }
     if (auto && auto.els) E.cargar(auto, true); else E.ajustarVista();
     E.mostrarPanel();
-    if (E.op.pedidoIA && E.op.ia) setTimeout(function () { E.abrirIA(E.op.pedidoIA); }, 350);
+    if ((E.op.pedidoIA || E.op.abrirIA) && E.op.ia) setTimeout(function () {
+      E.abrirIA(E.op.pedidoIA || '');
+      if (E.op.abrirIA === 'ref') setTimeout(function () { var r = document.querySelector('.est-ref'); if (r) { r.scrollIntoView({ behavior: 'smooth', block: 'center' }); r.style.boxShadow = '0 0 0 3px #a78bfa'; setTimeout(function () { r.style.boxShadow = ''; }, 3500); } }, 400);
+    }, 350);
   }
 
   Editor.prototype.cargar = function (doc, sinHist) {

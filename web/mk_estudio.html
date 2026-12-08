@@ -634,7 +634,10 @@
     else if (!E.op.sinAuto) { try { auto = JSON.parse(localStorage.getItem('mm_est_auto_' + E.modo) || 'null'); } catch (e) { } }
     if (auto && auto.els) E.cargar(auto, true); else E.ajustarVista();
     E.mostrarPanel();
-    if (E.op.pedidoIA && E.op.ia) setTimeout(function () { E.abrirIA(E.op.pedidoIA); }, 350);
+    if ((E.op.pedidoIA || E.op.abrirIA) && E.op.ia) setTimeout(function () {
+      E.abrirIA(E.op.pedidoIA || '');
+      if (E.op.abrirIA === 'ref') setTimeout(function () { var r = document.querySelector('.est-ref'); if (r) { r.scrollIntoView({ behavior: 'smooth', block: 'center' }); r.style.boxShadow = '0 0 0 3px #a78bfa'; setTimeout(function () { r.style.boxShadow = ''; }, 3500); } }, 400);
+    }, 350);
   }
 
   Editor.prototype.cargar = function (doc, sinHist) {
@@ -5154,6 +5157,7 @@
 (function () {
   if (window.__mmMkSec) return; window.__mmMkSec = 1;
   var SECS = [
+    ['crearia', '🤖 Crear con IA', 'Subí fotos, un video o el link de un diseño que te guste: te da 3 propuestas.'],
     ['ideas', '💡 Ideas y fechas', 'Qué publicar: fechas, estación y lo que se busca hoy, con IA.'],
     ['estudio', '🎨 Diseñar flyer', 'Hoja en blanco: agregá textos, fotos, formas y fondo. Todo se mueve y se borra.'],
     ['carteles', '🏷️ Carteles de ofertas', '2x1, 3x2, descuentos, regalos… para imprimir en A4, oficio y más.'],
@@ -5230,6 +5234,7 @@
   var css = document.createElement('style');
   css.textContent = '#mm_mksec{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}' +
     '#mm_mksec button{flex:1 1 160px;border:2px solid var(--line,#e2e8f0);background:#fff;border-radius:14px;padding:10px 12px;text-align:left;cursor:pointer;font:inherit;color:var(--navy,#0f172a)}' +
+    '#mm_mksec button[data-s=crearia]{background:linear-gradient(135deg,#ede9fe,#e0f2fe);border-color:#a78bfa}' +
     '#mm_mksec button b{display:block;font-size:15px}#mm_mksec button span{display:block;font-size:12px;color:#64748b;margin-top:2px}' +
     '#mm_mksec button.on{border-color:var(--teal,#14b8a6);background:#effcf9;box-shadow:0 0 0 3px rgba(20,184,166,.18)}';
   document.head.appendChild(css);
@@ -5309,7 +5314,7 @@
               try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { }
             }
           });
-        } else if (SEC === 'estudio' || SEC === 'carteles') {
+        } else if (SEC === 'estudio' || SEC === 'carteles' || SEC === 'crearia') {
           if (!S.tienda || !S.tienda.productos) { try { S.tienda = await api('getTienda'); } catch (e) { } }
           pb.innerHTML = '<div id="mm_est_c"></div>';
           window.mmEstudio.montar(document.getElementById('mm_est_c'), {
@@ -5318,6 +5323,7 @@
             imagenProducto: fotoProducto,
             ia: IA,
             pedidoIA: PEDIDO || '',
+            abrirIA: SEC === 'crearia' ? 'ref' : false,
             pantalla: pantallaEstudio,
             extraPlantillas: [{ modo: 'flyer', icono: '🏪', n: 'Diseño de la tienda (flyers de productos)', accion: function () { SEC = 'productos'; marketingView(); } }]
           });
