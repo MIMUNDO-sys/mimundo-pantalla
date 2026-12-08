@@ -6,7 +6,7 @@
 (function () {
   if (window.__mmMkSec) return; window.__mmMkSec = 1;
   var SECS = [
-    ['crearia', '🤖 Crear con IA', 'Subí fotos, un video o el link de un diseño que te guste: te da 3 propuestas.'],
+    ['crearia', '🤖 Crear con IA', 'Contá qué querés, sumá inspiración (foto, video o link) y tus fotos o videos: te arma la publicación o el video.'],
     ['ideas', '💡 Ideas y fechas', 'Qué publicar: fechas, estación y lo que se busca hoy, con IA.'],
     ['estudio', '🎨 Diseñar flyer', 'Hoja en blanco: agregá textos, fotos, formas y fondo. Todo se mueve y se borra.'],
     ['carteles', '🏷️ Carteles de ofertas', '2x1, 3x2, descuentos, regalos… para imprimir en A4, oficio y más.'],
@@ -173,6 +173,11 @@
             ia: IA,
             pedidoIA: PEDIDO || '',
             abrirIA: SEC === 'crearia' ? 'ref' : false,
+            aVideo: function (x) {
+              SEC = 'videos'; try { localStorage.setItem('mm_mk_sec', SEC); localStorage.setItem('mm_vsub', 'editor'); } catch (e) { }
+              PEDIDO_V = x.texto || ' '; window.__mmVidExtra = x; dibujando = false; marketingView();
+              try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { }
+            },
             pantalla: pantallaEstudio,
             extraPlantillas: [{ modo: 'flyer', icono: '🏪', n: 'Diseño de la tienda (flyers de productos)', accion: function () { SEC = 'productos'; marketingView(); } }]
           });
@@ -191,7 +196,7 @@
               pantalla: function (o) { window.mmAPantalla(o); },
               estudio: { productos: productos, imagenProducto: fotoProducto }
             });
-            if (PEDIDO_V) { var pv = PEDIDO_V; PEDIDO_V = ''; setTimeout(function () { if (VE) VE.armarIA(pv); }, 400); }
+            if (PEDIDO_V) { var pv = PEDIDO_V.trim(); PEDIDO_V = ''; setTimeout(function () { if (VE) { VE._iaExtra = window.__mmVidExtra || null; window.__mmVidExtra = null; VE.armarIA(pv); } }, 400); }
           } else if (vs === 'ia' && typeof window.mmVidIAAbrir === 'function') window.mmVidIAAbrir();
           else if (MKF && MKF.video) MKF.video();
         } else {

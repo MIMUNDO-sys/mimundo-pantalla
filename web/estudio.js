@@ -1010,15 +1010,17 @@
     var m = E.modal('<h3 style="margin:0 0 2px">🤖 Crear con IA</h3>' +
       '<div class="est-iat"><button data-tab="dis" class="on">✨ Diseño completo</button><button data-tab="img">🖼️ Solo una imagen</button><button data-tab="ord">📌 Orden fija</button></div>' +
       '<div data-p="dis">' +
-      '<details class="est-base"><summary>📝 Indicación base para la IA <span class="est-mut">(ya viene lista; podés cambiarla)</span></summary><textarea class="est-ta" data-base rows="6"></textarea><div class="est-row"><button class="est-b" data-gbase>💾 Guardar indicación</button><button class="est-b" data-rbase>↺ Volver a la original</button></div></details>' +
+      '<div class="est-que"><span>Quiero crear:</span><button class="on" data-que="pub">🖼️ Publicación / flyer</button><button data-que="vid">🎬 Video</button></div>' +
+      '<div class="est-sub" style="margin-top:4px">1️⃣ <b>¿Qué querés hacer?</b></div>' +
       '<textarea class="est-ta" data-q rows="3" placeholder="Contá qué querés comunicar: producto, precio, promo, fechas, para quién… Ej: 2x1 en helados de 1 kg este sábado y domingo"></textarea>' +
       '<div class="est-chips">' + ideas.map(function (x) { return '<button data-idea>' + esc(x) + '</button>'; }).join('') + '</div>' +
-      '<div class="est-sub">📸 <b>Tu material</b> <span class="est-mut">fotos o videos tuyos (productos, góndolas, el local): la IA los pone en escena</span></div>' +
-      '<div class="est-fotos" data-fotos></div>' +
-      '<div class="est-ref"><div class="est-sub">🎯 <b>Inspiración</b> <span class="est-mut">un diseño que te guste (imagen, video o link de redes): la IA toma la idea</span></div>' +
+      '<div class="est-ref"><div class="est-sub">2️⃣ 🎯 <b>Inspiración</b> <span class="est-mut">un diseño o video que te guste (foto, video o link de redes): la IA toma la idea</span></div>' +
       '<div class="est-fotos" data-refs></div>' +
       '<div class="est-row"><button class="est-b" data-refadd>📎 Imagen o video de referencia</button><input class="est-in" data-link inputmode="url" placeholder="🔗 Pegá un link de Instagram, Facebook, TikTok, web…"><button class="est-b" data-linkok>Ver link</button></div></div>' +
+      '<div class="est-mat"><div class="est-sub">3️⃣ 📸 <b>Tus fotos y videos reales</b> <span class="est-mut">lo que va en el diseño (productos, góndolas, el local): la IA los pone en escena</span></div>' +
+      '<div class="est-fotos" data-fotos></div></div>' +
       '<details class="est-apr"><summary>🧠 Lo que la IA aprendió de vos <b data-nap>…</b></summary><p class="est-mut" style="margin:4px 0">Cada referencia que compartís y cada diseño que elegís queda acá. La IA lo usa en los próximos pedidos. Destildá lo que no quieras que tome.</p><div data-apr></div></details>' +
+      '<details class="est-base"><summary>📝 Indicación base para la IA <span class="est-mut">(ya viene lista; podés cambiarla)</span></summary><textarea class="est-ta" data-base rows="6"></textarea><div class="est-row"><button class="est-b" data-gbase>💾 Guardar indicación</button><button class="est-b" data-rbase>↺ Volver a la original</button></div></details>' +
       '<label class="est-chk"><input type="checkbox" data-fondo> 🎨 Crear también fondos con IA (tarda un poco más)</label>' +
       '<button class="est-b est-ia" data-go style="width:100%;padding:12px;font-size:16px">✨ Crear 3 propuestas</button>' +
       '<div data-res></div></div>' +
@@ -1047,6 +1049,7 @@
         var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*,video/*'; i.multiple = true;
         i.onchange = function () {
           [].slice.call(i.files || [], 0, 3).forEach(function (f) {
+            E._iaArch = (E._iaArch || []).concat([f]).slice(-8);
             if (/^video\//.test(f.type)) {
               fotosBox.insertAdjacentHTML('beforeend', '<span class="est-mut" data-cuad>🎞️ Tomando las mejores escenas del video…</span>');
               cuadrosVideo(f, Math.max(1, 3 - E._iaFotos.length), 1600).then(function (L) { L.forEach(function (x) { if (E._iaFotos.length < 3) E._iaFotos.push(x); }); pintarFotos(); if (!L.length) aviso('No se pudo leer ese video. Probá con otro formato (MP4).', 1); });
@@ -1057,6 +1060,16 @@
       };
     };
     pintarFotos();
+    // ---- ¿qué querés crear? Publicación o video (el video sigue en el editor de video con lo mismo)
+    m.querySelectorAll('[data-que]').forEach(function (b) {
+      b.onclick = function () {
+        if (b.getAttribute('data-que') !== 'vid') return;
+        if (!E.op.aVideo) return aviso('Para videos andá a Marketing → Videos → 🤖 Armar con IA.');
+        var x = { texto: (m.querySelector('[data-q]').value || '').trim(), link: E._iaLink || ((m.querySelector('[data-link]') || {}).value || '').trim(), ref: E._iaRefArch && /^video\//.test(E._iaRefArch.type) ? E._iaRefArch : null, archivos: (E._iaArch || []).slice() };
+        if (E._iaRefArch && !x.ref) x.archivos.unshift(E._iaRefArch);
+        m.cerrar(); E.op.aVideo(x);
+      };
+    });
     // ---- indicación base (predeterminada: diseñador de supermercado) ----
     var baseTa = m.querySelector('[data-base]'), kBase = 'mm_ia_base_' + ((typeof S !== 'undefined' && S && S.tc) || 'principal');
     var baseLeer = function () { try { return localStorage.getItem(kBase) || BASE_IA; } catch (x) { return BASE_IA; } };
@@ -1076,6 +1089,7 @@
       var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*,video/*';
       i.onchange = function () {
         var f = i.files && i.files[0]; if (!f) return;
+        E._iaRefArch = f;
         if (/^video\//.test(f.type)) { refsBox.insertAdjacentHTML('beforeend', '<span class="est-mut">🎞️ Mirando el video…</span>'); cuadrosVideo(f, 1, 1200).then(function (L) { if (L[0]) sumarRef({ src: L[0].src, w: L[0].w, h: L[0].h, tipo: 'video', nota: 'Video de referencia: ' + f.name }); else { pintarRefs(); aviso('No se pudo leer ese video.', 1); } }); }
         else leerFoto(f, 1200, function (src, w, h) { sumarRef({ src: src, w: w, h: h, tipo: 'imagen', nota: 'Diseño de referencia: ' + f.name }); });
       };
@@ -1085,6 +1099,7 @@
     m.querySelector('[data-linkok]').onclick = function () {
       var u = linkIn.value.trim(), b = this; if (!/^https?:\/\/|^www\./i.test(u)) { linkIn.focus(); return aviso('Pegá un link que empiece con https://', 1); }
       b.disabled = true; b.textContent = 'Mirando…';
+      E._iaLink = u;
       api('mkLinkLeer', S.token, u).then(function (r) {
         if (!r.img) { aviso(r.titulo ? 'Ese link no deja ver su imagen. Guardé la idea en texto: «' + r.titulo + '».' : 'Ese link no deja ver su contenido (pasa en algunas cuentas privadas). Probá con una captura de pantalla.', 1); if (r.titulo || r.desc) aprender({ tipo: 'link', nota: 'Link: ' + (r.titulo || '') + (r.desc ? ' — ' + r.desc : ''), url: u, img: '' }); return; }
         var im = new Image(); im.onload = function () { sumarRef({ src: r.img, w: im.width, h: im.height, tipo: 'link', url: u, nota: 'Link' + (r.sitio ? ' de ' + r.sitio : '') + ': ' + (r.titulo || u) + (r.desc ? ' — ' + r.desc.slice(0, 160) : '') }); linkIn.value = ''; }; im.src = r.img;
@@ -1499,6 +1514,7 @@
       '.est-iat{display:flex;gap:6px;margin:6px 0 10px}.est-iat button{flex:1;border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px;cursor:pointer;font-weight:600}.est-iat button.on{background:#0f172a;color:#fff;border-color:#0f172a}' +
       '.est-chk{display:flex!important;gap:8px;align-items:center;font-size:14px;margin:8px 0;grid-template-columns:none!important}.est-chk input{width:auto!important;margin:0!important;flex:none}' +
       '.est-modal .est-ia,.est .est-ia{background:linear-gradient(135deg,#7c3aed,#0ea5e9)!important;color:#fff!important;border:0!important}' +
+      '.est-que{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 6px}.est-que span{font-weight:700;font-size:14px}.est-que button{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:7px 12px;font:600 14px system-ui;cursor:pointer}.est-que button.on{background:#12263F;color:#fff;border-color:#12263F}.est-mat{border:1px solid #e2e8f0;border-radius:12px;padding:6px 10px;margin:8px 0;background:#f8fafc}' +
       '.est-sub{margin:10px 0 2px;font-size:14px}.est-ref{border:1px dashed #a78bfa;border-radius:12px;padding:8px 10px;margin:8px 0;background:#faf5ff}.est-ref .est-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.est-ref .est-in{flex:1;min-width:180px}' +
       '.est-in{border:1px solid #cbd5e1;border-radius:9px;padding:7px 9px;font:14px system-ui;box-sizing:border-box}.est-base,.est-apr{border:1px solid #e2e8f0;border-radius:12px;padding:8px 10px;margin:6px 0;background:#f8fafc}.est-base summary,.est-apr summary{cursor:pointer;font-weight:600}' +
       '.est-apri{display:flex;gap:8px;align-items:center;margin:5px 0}.est-apri img,.est-apric{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none;display:grid;place-items:center;background:#ede9fe;font-size:20px}.est-apri .est-in{flex:1;min-width:0}' +

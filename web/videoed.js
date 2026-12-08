@@ -787,34 +787,151 @@
     };
     setTimeout(function () { ta.focus(); }, 50);
   };
+  // Analiza un video de referencia: detecta los cortes (cambios de escena), sus duraciones, un cuadro de cada escena y el brillo
+  function analizarVideo(file, alAvance) {
+    return new Promise(function (ok) {
+      var url = URL.createObjectURL(file), v = document.createElement('video'), W = 64, H = 36, c = document.createElement('canvas'); c.width = W; c.height = H;
+      var cx = c.getContext('2d', { willReadFrequently: true }), prev = null, t = 0, paso = 0.25, cortes = [0], lums = [], fin = 0, hecho = false;
+      v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+      var cerrar = function (res) { if (hecho) return; hecho = true; ok(res); };
+      v.onerror = function () { cerrar(null); };
+      setTimeout(function () { cerrar(null); }, 90000);
+      v.onloadedmetadata = function () {
+        if (!v.duration || !isFinite(v.duration)) return cerrar(null);
+        fin = Math.min(v.duration, 90); paso = fin > 45 ? 0.5 : 0.25; v.currentTime = 0.05;
+      };
+      v.onseeked = function () {
+        try {
+          cx.drawImage(v, 0, 0, W, H); var d = cx.getImageData(0, 0, W, H).data, dif = 0, lum = 0;
+          for (var i = 0; i < d.length; i += 4) { lum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; if (prev) dif += Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) + Math.abs(d[i + 2] - prev[i + 2]); }
+          lums.push(lum / (W * H));
+          if (prev && dif / (W * H * 3) > 32 && t - cortes[cortes.length - 1] >= 0.8) cortes.push(t);
+          prev = d;
+        } catch (x) { }
+        if (alAvance) alAvance(Math.min(1, t / fin));
+        t += paso; if (t < fin - 0.05) { v.currentTime = t; return; }
+        // escenas: entre cortes (máximo 8; se juntan las más cortas)
+        var esc = cortes.map(function (ini, k) { var f = k + 1 < cortes.length ? cortes[k + 1] : fin; return { ini: ini, dur: Math.max(0.6, f - ini) }; });
+        while (esc.length > 8) { var mi = 0; esc.forEach(function (x, k) { if (x.dur < esc[mi].dur) mi = k; }); var j = mi > 0 ? mi - 1 : 1; var a = Math.min(mi, j), b2 = Math.max(mi, j); esc[a] = { ini: esc[a].ini, dur: esc[a].dur + esc[b2].dur }; esc.splice(b2, 1); }
+        var brillo = lums.reduce(function (x, y) { return x + y; }, 0) / Math.max(1, lums.length);
+        // un cuadro de cada escena (para ver la idea)
+        var fotos = [], k2 = 0, cc = document.createElement('canvas'), escala = Math.min(1, 480 / Math.max(v.videoWidth, v.videoHeight));
+        cc.width = Math.round(v.videoWidth * escala); cc.height = Math.round(v.videoHeight * escala);
+        v.onseeked = function () {
+          try { cc.getContext('2d').drawImage(v, 0, 0, cc.width, cc.height); fotos.push(cc.toDataURL('image/jpeg', 0.7)); } catch (x) { fotos.push(''); }
+          k2++; if (k2 < esc.length) v.currentTime = esc[k2].ini + Math.min(esc[k2].dur / 2, 1); else { try { URL.revokeObjectURL(url); } catch (x) { } cerrar({ duracion: fin, escenas: esc, brillo: brillo, fotos: fotos, ancho: v.videoWidth, alto: v.videoHeight }); }
+        };
+        v.currentTime = esc[0].ini + Math.min(esc[0].dur / 2, 1);
+      };
+    });
+  }
   Ed.prototype.armarIA = function (inicial) {
     var E = this; if (!E.op.ia || !E.op.ia.guion) return aviso('La IA no está disponible.', 1);
-    var m = modal('<h3 style="margin:0 0 4px">🤖 Armar el video con IA</h3><p class="mve-mut" style="margin:0 0 8px">Contá qué querés promocionar. La IA escribe las escenas con sus textos y, si querés, también crea las imágenes. Después cambiás lo que quieras.</p>' +
+    var m = modal('<h3 style="margin:0 0 4px">🤖 Armar el video con IA</h3>' +
+      '<div style="font-weight:700;margin:6px 0 2px">1️⃣ ¿Qué querés hacer?</div>' +
       '<textarea class="mve-in" rows="3" style="width:100%" placeholder="Ej: ofertas del fin de semana: asado a $ 9.000 el kg, carbón de regalo llevando 2 kg, gaseosas 2x1"></textarea>' +
-      '<div class="mve-fila" style="margin-top:8px">' + campo('Cantidad de escenas', '<select data-n><option>3</option><option selected>4</option><option>5</option><option>6</option></select>') + campo('Imágenes', '<select data-img><option value="1">Crear imágenes con IA</option><option value="0">Solo textos (yo pongo las fotos)</option></select>') + '</div>' +
+      '<div style="border:1px dashed #a78bfa;background:#faf5ff;border-radius:12px;padding:8px 10px;margin:8px 0">' +
+      '<b>2️⃣ 🎯 Inspiración</b> <span class="mve-mut">(opcional): el diseño o video que te gusta</span>' +
+      '<p class="mve-mut" style="margin:2px 0 6px;font-size:13px">Subí el video (o grabación de pantalla de un reel/TikTok) y la IA copia su ritmo: misma cantidad de escenas y duraciones. Si es tu propio video, lo puede usar de base y le pone los textos.</p>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="mve-b" data-rv>📎 Subir video de referencia</button><input class="mve-in" data-lk placeholder="🔗 o pegá un link (Instagram, TikTok, YouTube…)" style="flex:1;min-width:170px"><button class="mve-b" data-lkok>Ver link</button></div>' +
+      '<div data-insp style="margin-top:6px"></div></div>' +
+      '<div style="border:1px solid #cbd5e1;background:#f8fafc;border-radius:12px;padding:8px 10px;margin:8px 0">' +
+      '<b>3️⃣ 📸 Tus fotos y videos reales</b> <span class="mve-mut">(opcional): lo que va en el video (productos, el local, góndolas)</span>' +
+      '<div data-mat style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"></div></div>' +
+      '<div class="mve-fila" style="margin-top:8px">' + campo('Cantidad de escenas', '<select data-n><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>') + campo('Imágenes', '<select data-img><option value="1">Crear imágenes con IA</option><option value="0">Solo textos (yo pongo las fotos)</option><option value="base" disabled>Usar mi video de referencia de base</option></select>') + '</div>' +
       '<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-bottom:8px"><input type="checkbox" data-rep checked> Reemplazar las escenas actuales</label>' +
       '<button class="mve-b mve-ia" style="width:100%;padding:11px">✨ Armar video</button><div data-r></div>');
-    var ta = m.querySelector('textarea'), r = m.querySelector('[data-r]');
+    var ta = m.querySelector('textarea'), r = m.querySelector('[data-r]'), ins = m.querySelector('[data-insp]'), selN = m.querySelector('[data-n]'), selImg = m.querySelector('[data-img]');
+    var REF = null, REFV = null, LINK = null, MAT = [];
+    var extra = E._iaExtra || null; E._iaExtra = null;
     if (inicial) ta.value = inicial;
+    var matBox = m.querySelector('[data-mat]');
+    var pintarMat = function () {
+      matBox.innerHTML = MAT.map(function (x, i) { return '<div style="position:relative;width:62px;height:62px;border-radius:8px;background:#e2e8f0 center/cover;' + (x.prev ? 'background-image:url(' + x.prev + ')' : '') + '">' + (x.video ? '<span style="position:absolute;left:3px;bottom:2px;font-size:14px">🎬</span>' : '') + '<b data-qm="' + i + '" style="position:absolute;top:-6px;right:-6px;background:#be123c;color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px;display:flex;align-items:center;justify-content:center;cursor:pointer">✕</b></div>'; }).join('')
+        + (MAT.length < 8 ? '<button class="mve-b" data-addm>📎 Agregar fotos o videos</button>' : '') + (MAT.length ? '<span class="mve-mut" style="font-size:12px">Van en orden, una por escena.</span>' : '');
+      matBox.querySelectorAll('[data-qm]').forEach(function (x) { x.onclick = function () { MAT.splice(+x.getAttribute('data-qm'), 1); pintarMat(); }; });
+      var ad = matBox.querySelector('[data-addm]'); if (ad) ad.onclick = function () {
+        var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*,video/*'; i.multiple = true;
+        i.onchange = function () { sumarMat([].slice.call(i.files || [])); }; i.click();
+      };
+      if (MAT.length) { selImg.value = '0'; }
+    };
+    var sumarMat = function (files) {
+      files.slice(0, 8 - MAT.length).forEach(function (f) {
+        var x = { file: f, video: /^video\//.test(f.type), prev: '' }; MAT.push(x);
+        if (x.video) { var u = URL.createObjectURL(f), v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.src = u; v.onloadeddata = function () { v.currentTime = Math.min(1, (v.duration || 2) / 2); }; v.onseeked = function () { try { var c = document.createElement('canvas'); c.width = 120; c.height = Math.round(120 * v.videoHeight / v.videoWidth) || 120; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); x.prev = c.toDataURL('image/jpeg', 0.7); } catch (y) { } URL.revokeObjectURL(u); pintarMat(); }; }
+        else { var rd = new FileReader(); rd.onload = function () { x.prev = rd.result; pintarMat(); }; rd.readAsDataURL(f); }
+      });
+      pintarMat();
+    };
+    var pintarInsp = function () {
+      var h = '';
+      if (REF) h += '<div style="display:flex;gap:4px;overflow-x:auto;padding:2px 0">' + REF.fotos.map(function (f, i) { return f ? '<div style="text-align:center;flex:none"><img src="' + f + '" style="height:64px;border-radius:6px;display:block"><small class="mve-mut">' + REF.escenas[i].dur.toFixed(1) + ' s</small></div>' : ''; }).join('') + '</div><p style="margin:4px 0 0;font-size:13px">✅ Video de ' + Math.round(REF.duracion) + ' s con <b>' + REF.escenas.length + ' escenas</b>. La IA va a seguir ese ritmo.</p>';
+      if (LINK) h += '<div style="display:flex;gap:8px;align-items:center;margin-top:6px">' + (LINK.img ? '<img src="' + LINK.img + '" style="height:56px;border-radius:6px">' : '') + '<span style="font-size:13px">🔗 <b>' + esc(LINK.titulo || LINK.sitio || 'Link') + '</b>' + (LINK.desc ? '<br><span class="mve-mut">' + esc(LINK.desc.slice(0, 140)) + '</span>' : '') + '</span></div><p class="mve-mut" style="margin:4px 0 0;font-size:12px">De un link solo se puede leer el título, la descripción y la portada. Para copiar el ritmo exacto, subí el video (podés grabar la pantalla del celular mientras se reproduce).</p>';
+      ins.innerHTML = h;
+    };
+    m.querySelector('[data-rv]').onclick = function () {
+      var i = document.createElement('input'); i.type = 'file'; i.accept = 'video/*';
+      i.onchange = function () {
+        var f = i.files && i.files[0]; if (!f) return;
+        ins.innerHTML = '<p class="mve-mut" style="margin:0">🎞️ Mirando el video y buscando los cortes… <b data-pr>0%</b></p>';
+        analizarVideo(f, function (p) { var x = ins.querySelector('[data-pr]'); if (x) x.textContent = Math.round(p * 100) + '%'; }).then(function (res) {
+          if (!res) { ins.innerHTML = ''; return aviso('No se pudo leer ese video. Probá con un MP4.', 1); }
+          REF = res; REFV = f;
+          var n = Math.max(3, Math.min(8, res.escenas.length)); selN.value = String(n);
+          var o = selImg.querySelector('[value=base]'); o.disabled = false;
+          if (confirm('¿Es tu propio video (grabado por vos)?\n\nSi tocás «Aceptar», la IA lo usa de base: cada escena es un tramo de tu video y le pone los textos.\nSi es de otra cuenta, tocá «Cancelar» y solo se copia el ritmo.')) selImg.value = 'base';
+          pintarInsp();
+        });
+      };
+      i.click();
+    };
+    m.querySelector('[data-lkok]').onclick = function () {
+      var u = m.querySelector('[data-lk]').value.trim(), b = this; if (!/^https?:\/\/|^www\./i.test(u)) return aviso('Pegá un link que empiece con https://', 1);
+      if (typeof api !== 'function' || typeof S === 'undefined' || !S || !S.token) return aviso('Iniciá sesión para leer links.', 1);
+      b.disabled = true; b.textContent = 'Mirando…';
+      api('mkLinkLeer', S.token, u).then(function (j) { LINK = Object.assign({ url: u }, j); pintarInsp(); })
+        .catch(function (e) { aviso(e.message || 'No se pudo abrir el link.', 1); }).then(function () { b.disabled = false; b.textContent = 'Ver link'; });
+    };
     m.querySelector('.mve-ia').onclick = function () {
-      var b = this; if (!ta.value.trim()) return ta.focus(); b.disabled = true;
-      var conImg = m.querySelector('[data-img]').value === '1';
-      r.innerHTML = '<p class="mve-mut" style="text-align:center">🤖 Escribiendo el guion' + (conImg ? ' y pintando las imágenes (hasta 1 minuto)' : '') + '…</p>';
-      E.op.ia.guion({ pedido: ta.value.trim(), n: +m.querySelector('[data-n]').value, imagenes: conImg, fmt: E.P.fmt }).then(function (j) {
-        return Promise.all(j.escenas.map(function (s) { return s.imagen ? dataUrlABlob(s.imagen).then(agregarBlob) : Promise.resolve(''); })).then(function (keys) {
-          var esc2 = j.escenas.map(function (s, i) {
-            var capas = [];
-            if (s.titulo) capas.push(nuevoTexto({ texto: s.titulo, tam: s.titulo.length > 22 ? 0.075 : 0.1, y: keys[i] ? 0.2 : 0.42, mayus: true, desde: 0.2 }));
-            if (s.texto) capas.push(nuevoTexto({ texto: s.texto, tam: 0.055, y: keys[i] ? 0.8 : 0.58, desde: 0.7 }));
-            if (s.emoji) capas.push(nuevoTexto({ texto: s.emoji, tam: 0.13, x: 0.82, y: keys[i] ? 0.36 : 0.25, anim: 'rebote', desde: 0.4 }));
-            return { src: keys[i], dur: +s.duracion || 3.5, ajuste: 'cubrir', capas: capas };
+      var b = this; if (!ta.value.trim() && !REF && !LINK && !MAT.length) return ta.focus(); b.disabled = true;
+      var modoImg = selImg.value, base = modoImg === 'base' && REF && REFV, conImg = modoImg === '1' && !MAT.length;
+      var n = base ? REF.escenas.length : +selN.value;
+      if (MAT.length && !base && !REF) n = Math.max(3, Math.min(8, MAT.length));
+      var ped = ta.value.trim() || 'Un video promocional atractivo para mi comercio, inspirado en la referencia.';
+      if (REF) ped += '\n\nINSPIRACIÓN (copiá el ritmo y la estructura): un video de ' + Math.round(REF.duracion) + ' segundos con ' + REF.escenas.length + ' escenas de ' + REF.escenas.map(function (x) { return x.dur.toFixed(1) + 's'; }).join(', ') + '. Es un video ' + (REF.brillo < 90 ? 'oscuro y con contraste' : REF.brillo > 170 ? 'muy luminoso y claro' : 'de luz normal') + (REF.alto > REF.ancho ? ', vertical (para historias/reels)' : '') + '. Textos cortos y con gancho, uno por escena, como en los reels.';
+      if (LINK) ped += '\n\nINSPIRACIÓN DE UN LINK (' + (LINK.sitio || 'redes') + '): «' + (LINK.titulo || '') + '»' + (LINK.desc ? ' — ' + LINK.desc.slice(0, 300) : '') + '. Tomá la idea, el tono y el gancho de esa publicación, adaptado a mi comercio.';
+      r.innerHTML = '<p class="mve-mut" style="text-align:center">🤖 Escribiendo el guion' + (conImg ? ' y pintando las imágenes (hasta 1 minuto)' : '') + (base ? ' sobre tu video' : '') + '…</p>';
+      if (MAT.length) ped += '\n\nTengo ' + MAT.length + ' fotos/videos propios (' + MAT.filter(function (x) { return x.video; }).length + ' videos) que van de fondo, uno por escena y en ese orden: escribí textos que acompañen esas imágenes.';
+      var keyBase = base ? agregarBlob(REFV, 'v_') : Promise.resolve('');
+      var keysMat = Promise.all(MAT.map(function (x) { return agregarBlob(x.file, x.video ? 'v_' : 'm_'); }));
+      Promise.all([E.op.ia.guion({ pedido: ped, n: n, imagenes: conImg, fmt: E.P.fmt }), keyBase, keysMat]).then(function (rr) {
+        var j = rr[0], kb = rr[1], km = rr[2] || [], L = j.escenas || [];
+        if (km.length && !base) { while (L.length < Math.min(8, km.length)) L.push({ titulo: '', texto: '' }); }
+        if (base) { while (L.length < REF.escenas.length) L.push({ titulo: '', texto: '' }); L = L.slice(0, REF.escenas.length); }
+        return Promise.all(L.map(function (s, i) { if (!base && km.length) return Promise.resolve(km[i % km.length]); return !base && s.imagen ? dataUrlABlob(s.imagen).then(agregarBlob) : Promise.resolve(''); })).then(function (keys) {
+          var esc2 = L.map(function (s, i) {
+            var conFondo = base || !!keys[i], capas = [];
+            if (s.titulo) capas.push(nuevoTexto({ texto: s.titulo, tam: s.titulo.length > 22 ? 0.075 : 0.1, y: conFondo ? 0.2 : 0.42, mayus: true, desde: 0.2 }));
+            if (s.texto) capas.push(nuevoTexto({ texto: s.texto, tam: 0.055, y: conFondo ? 0.8 : 0.58, desde: 0.7 }));
+            if (s.emoji) capas.push(nuevoTexto({ texto: s.emoji, tam: 0.13, x: 0.82, y: conFondo ? 0.36 : 0.25, anim: 'rebote', desde: 0.4 }));
+            if (base) return { src: kb, vIni: Math.round(REF.escenas[i].ini * 10) / 10, dur: Math.max(0.6, Math.round(REF.escenas[i].dur * 10) / 10), ajuste: 'cubrir', capas: capas };
+            var dur = REF && REF.escenas[i] ? Math.max(0.8, Math.round(REF.escenas[i].dur * 10) / 10) : (+s.duracion || 3.5);
+            return { src: keys[i], dur: dur, ajuste: 'cubrir', capas: capas };
           });
           if (m.querySelector('[data-rep]').checked) { E.P.escenas = []; E.esc = 0; }
           m.cerrar(); E.agregarEscenas(esc2);
           if (j.estilo && ESTILOS[j.estilo] && m.querySelector('[data-rep]').checked) { E.P.estilo = j.estilo; E.cambio(true); }
+          if (REF) aviso(base ? '🎬 Listo: tu video con ' + esc2.length + ' escenas y los textos de la IA.' : '🎬 Listo: mismo ritmo que la referencia (' + esc2.length + ' escenas).');
         });
       }).catch(function (e) { r.innerHTML = '<p style="color:#be123c">⚠️ ' + esc(e.message || 'No se pudo.') + '</p>'; b.disabled = false; });
     };
+    pintarMat();
+    if (extra) {
+      if (extra.archivos && extra.archivos.length) sumarMat(extra.archivos);
+      if (extra.link) { m.querySelector('[data-lk]').value = extra.link; m.querySelector('[data-lkok]').click(); }
+      if (extra.ref) { var dt = extra.ref; ins.innerHTML = '<p class="mve-mut" style="margin:0">🎞️ Mirando el video de inspiración… <b data-pr>0%</b></p>'; analizarVideo(dt, function (p) { var x = ins.querySelector('[data-pr]'); if (x) x.textContent = Math.round(p * 100) + '%'; }).then(function (res) { if (res) { REF = res; REFV = dt; selN.value = String(Math.max(3, Math.min(8, res.escenas.length))); selImg.querySelector('[value=base]').disabled = false; } pintarInsp(); }); }
+    }
     setTimeout(function () { ta.focus(); }, 50);
   };
   Ed.prototype.misVideos = function () {
