@@ -8,7 +8,7 @@
     var g = window.google && google.script && google.script.run;
     if (!g || g.__mmFb === true) return;
     var APP = 'https://script.google.com/macros/s/AKfycbyPbWqg4NTqhmZvcP4fkMdlTLgRPMF5Z62ftVvuWn86DIdnfPgJDpK3iW5UPcGWkT3J/exec';
-    var DIRECTO = /^(login|loginDueno|registrar|duenoRecuperar|recuperarClaveSolicitar|recuperarClaveConfirmar|devVisible|devVisiblePub|devCfg|devGuardar|permMenu\w+|vp\w+|rec(Crear|Listar|Foto|Resolver)|of(Guardar|Listar)|nv(ComentAviso|Editar)|tvaHorario|creadorAcceso|creadorUsuariosTienda|creadorCambiarDueno|devDuenoDiag|creadorEliminadas|creadorEliminarTienda|creadorRestaurarTienda|creadorBorrarTiendaDefinitivo|creadorBuscarCorreo|creadorLiberarCorreo|al(Lista|Solicitar|Clic)|creadorAliados|creadorAliadoGuardar|creadorAliadoBorrar|busGlobal)$/;
+    var DIRECTO = /^(login|loginDueno|registrar|duenoRecuperar|recuperarClaveSolicitar|recuperarClaveConfirmar|devVisible|devVisiblePub|devCfg|devGuardar|permMenu\w+|vp\w+|rec(Crear|Listar|Foto|Resolver)|of(Guardar|Listar)|nv(ComentAviso|Editar)|tvaHorario|creadorAcceso|creadorUsuariosTienda|creadorCambiarDueno|devDuenoDiag|creadorEliminadas|creadorEliminarTienda|creadorRestaurarTienda|creadorBorrarTiendaDefinitivo|creadorBuscarCorreo|creadorLiberarCorreo|al(Lista|Solicitar|Clic)|creadorAliados|creadorAliadoGuardar|creadorAliadoBorrar|busGlobal|mk(RefLista|RefGuardar|RefBorrar|LinkLeer))$/;
     function modoDirecto() { try { return sessionStorage.getItem('mm_dir') === '1' && !!sessionStorage.getItem('tp_t'); } catch (e) { return false; } }
     function marcarDirecto() { try { sessionStorage.setItem('mm_dir', '1'); } catch (e) { } }
     var VENC = /Sesi[oó]n vencida|Inici[aá] sesi[oó]n/i;
@@ -920,7 +920,86 @@
   function alto(e) { medidor = medidor || document.createElement('canvas').getContext('2d'); medirTexto(medidor, e); return e.h; }
 
   /** Arma un diseño completo y prolijo a partir de una propuesta de la IA (textos, colores y fotos). */
-  function construirIA(prop, t, modo, fotos) {
+  // Escena: la foto ocupa todo el fondo (como un aviso de revista) y el texto va sobre bandas de color
+  function construirEscena(prop, t, modo, fotos) {
+    var d = docVacio(t), c = prop.colores, tx = prop.textos, f = fotos[0], m = Math.min(t.w, t.h), pad = m * 0.06;
+    d.nombre = (prop.nombre || 'Diseño con IA') + ' · escena';
+    d.fondo = { color: c.fondo || '#111827', color2: '', img: { src: f.src, ajuste: 'cubrir', zoom: 1, px: 0.5, py: 0.5, op: 1, oscuro: 0.18, desenfoque: 0 } };
+    var els = [], blanco = '#ffffff';
+    var arriba = nuevaForma(d, 'rect', { x: 0, y: 0, w: d.w, h: d.h * 0.27, relleno: c.fondo2 || c.fondo || '#0f172a', op: 0.82 }); els.push(arriba);
+    var y = pad * 0.8;
+    if (tx.titulo) { var ti = nuevoTexto(d, { texto: tx.titulo, x: pad, y: y, w: d.w - pad * 2, tam: m * (modo === 'cartel' ? 0.12 : 0.1), fuente: prop.fuenteTitulo || 'Anton', negrita: prop.fuenteTitulo === 'Montserrat' || prop.fuenteTitulo === 'Poppins', color: legible(c.texto || blanco, c.fondo2 || c.fondo || '#0f172a'), mayus: prop.estilo === 'impacto' }); els.push(ti); y += alto(ti) + m * 0.01; }
+    if (tx.subtitulo) { var su = nuevoTexto(d, { texto: tx.subtitulo, x: pad, y: y, w: d.w - pad * 2, tam: m * 0.04, negrita: false, color: legible(c.texto || blanco, c.fondo2 || c.fondo || '#0f172a') }); els.push(su); y += alto(su); }
+    arriba.h = Math.max(d.h * 0.2, y + pad * 0.6);
+    var bh = d.h * 0.24, banda = nuevaForma(d, 'rect', { x: 0, y: d.h - bh, w: d.w, h: bh, relleno: c.acento || '#e11d48', op: 0.93 }); els.push(banda);
+    var ta = legible(c.textoAcento || blanco, c.acento || '#e11d48'), yb = d.h - bh + pad * 0.5;
+    if (tx.producto) { var po = nuevoTexto(d, { texto: tx.producto, x: pad, y: yb, w: d.w * 0.58, tam: m * 0.05, color: ta, alin: 'left' }); els.push(po); yb += alto(po); }
+    if (tx.precioAntes) { var pa = nuevoTexto(d, { texto: 'Antes ' + tx.precioAntes.replace(/^antes\s*/i, ''), x: pad, y: yb, w: d.w * 0.58, tam: m * 0.035, negrita: false, color: ta, op: 0.85, alin: 'left' }); els.push(pa); }
+    if (tx.precio) { var pr = nuevoTexto(d, { texto: tx.precio, x: d.w * 0.55, y: d.h - bh + pad * 0.3, w: d.w * 0.42, tam: m * 0.13, fuente: 'Anton', negrita: false, color: ta, alin: 'right' }); pr.y = d.h - bh / 2 - alto(pr) / 2; els.push(pr); }
+    if (tx.destacado) {
+      var lado = m * 0.27, sx = d.w - lado - pad * 0.5, sy = arriba.h + pad * 0.4;
+      els.push(nuevaForma(d, 'estallido', { x: sx, y: sy, w: lado, h: lado, relleno: c.acento2 || '#facc15', rot: -10 }));
+      var dt = nuevoTexto(d, { texto: tx.destacado, x: sx + lado * 0.1, w: lado * 0.8, tam: lado * (tx.destacado.length <= 4 ? 0.3 : 0.19), fuente: 'Anton', negrita: false, color: '#111827', rot: -10 });
+      dt.y = sy + lado / 2 - alto(dt) / 2; els.push(dt);
+    }
+    if (tx.pie) { var pi = nuevoTexto(d, { texto: tx.pie, x: pad, w: d.w - pad * 2, tam: m * 0.026, negrita: false, color: ta }); pi.y = d.h - pad * 0.45 - alto(pi); els.push(pi); }
+    d.els = els; return d;
+  }
+  // Collage: varias fotos acomodadas (ideal para fotos/videos del local) con el texto en una franja
+  function construirCollage(prop, t, modo, fotos) {
+    var d = docVacio(t), c = prop.colores, tx = prop.textos, m = Math.min(t.w, t.h), pad = m * 0.05, g = m * 0.015;
+    d.nombre = (prop.nombre || 'Diseño con IA') + ' · collage';
+    d.fondo = { color: c.fondo || '#ffffff', color2: c.fondo2 || '', img: null };
+    var els = [], colTxt = legible(c.texto || '#0f172a', c.fondo || '#ffffff'), y = pad;
+    if (prop.emoji) { var em = nuevoTexto(d, { texto: prop.emoji, x: pad, y: y, w: d.w - pad * 2, tam: m * 0.08, negrita: false }); els.push(em); y += alto(em); }
+    if (tx.titulo) { var ti = nuevoTexto(d, { texto: tx.titulo, x: pad, y: y, w: d.w - pad * 2, tam: m * 0.095, fuente: prop.fuenteTitulo || 'Montserrat', color: colTxt, mayus: prop.estilo === 'impacto' }); els.push(ti); y += alto(ti) + g; }
+    var bh = (tx.precio || tx.producto) ? d.h * 0.2 : d.h * 0.1, areaH = d.h - y - bh - pad, areaW = d.w - pad * 2, F = fotos.slice(0, 3);
+    var cajas = F.length === 2 ? [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]] : [[0, 0, 0.6, 1], [0.6, 0, 0.4, 0.5], [0.6, 0.5, 0.4, 0.5]];
+    F.forEach(function (f, i) {
+      var b = cajas[i]; if (!b) return; var bx = pad + b[0] * areaW + g / 2, by = y + b[1] * areaH + g / 2, bw = b[2] * areaW - g, bhh = b[3] * areaH - g;
+      var k = Math.max(bw / f.w, bhh / f.h), w = f.w * k, h = f.h * k;   // cubre la caja (recorte suave: se centra)
+      var im = nuevaImagen(d, f.src, f.w, f.h, { w: w, h: h, radio: m * 0.02, borde: m * 0.006, colorBorde: '#ffffff', sombra: true });
+      im.x = bx + (bw - w) / 2; im.y = by + (bhh - h) / 2;
+      if (w > bw * 1.02 || h > bhh * 1.02) { var kk = Math.min(bw / f.w, bhh / f.h); im.w = f.w * kk; im.h = f.h * kk; im.x = bx + (bw - im.w) / 2; im.y = by + (bhh - im.h) / 2; }
+      els.push(im);
+    });
+    var banda = nuevaForma(d, 'rect', { x: 0, y: d.h - bh, w: d.w, h: bh, relleno: c.acento || '#e11d48' }); els.push(banda);
+    var ta = legible(c.textoAcento || '#ffffff', c.acento || '#e11d48');
+    if (tx.producto) { var po = nuevoTexto(d, { texto: tx.producto, x: pad, y: d.h - bh + pad * 0.4, w: d.w * 0.55, tam: m * 0.045, color: ta, alin: 'left' }); els.push(po); }
+    if (tx.precio) { var pr = nuevoTexto(d, { texto: tx.precio, x: d.w * 0.5, w: d.w * 0.5 - pad, tam: m * 0.12, fuente: 'Anton', negrita: false, color: ta, alin: 'right' }); pr.y = d.h - bh / 2 - alto(pr) / 2; els.push(pr); }
+    if (tx.destacado) { var lado = m * 0.24, sx = d.w - lado - pad * 0.3, sy = y - lado * 0.2; els.push(nuevaForma(d, 'estallido', { x: sx, y: sy, w: lado, h: lado, relleno: c.acento2 || '#facc15', rot: 8 })); var dt = nuevoTexto(d, { texto: tx.destacado, x: sx + lado * 0.1, w: lado * 0.8, tam: lado * (tx.destacado.length <= 4 ? 0.3 : 0.19), fuente: 'Anton', negrita: false, color: '#111827', rot: 8 }); dt.y = sy + lado / 2 - alto(dt) / 2; els.push(dt); }
+    if (tx.pie) { var pi = nuevoTexto(d, { texto: tx.pie, x: pad, w: d.w - pad * 2, tam: m * 0.025, negrita: false, color: ta }); pi.y = d.h - pad * 0.35 - alto(pi); els.push(pi); }
+    d.els = els; return d;
+  }
+  // Escena lateral: foto de fondo y un panel de color al costado con todo el texto
+  function construirLado(prop, t, modo, fotos) {
+    var d = docVacio(t), c = prop.colores, tx = prop.textos, f = fotos[0], m = Math.min(t.w, t.h), pad = m * 0.05;
+    d.nombre = (prop.nombre || 'Diseño con IA') + ' · panel';
+    d.fondo = { color: c.fondo || '#111827', color2: '', img: { src: f.src, ajuste: 'cubrir', zoom: 1, px: 0.7, py: 0.5, op: 1, oscuro: 0, desenfoque: 0 } };
+    var pw = d.w * 0.46, panel = nuevaForma(d, 'rect', { x: 0, y: 0, w: pw, h: d.h, relleno: c.acento || '#e11d48', op: 0.92 }), els = [panel];
+    var col = legible(c.textoAcento || '#ffffff', c.acento || '#e11d48'), w = pw - pad * 2, y = pad;
+    var T = function (o) { var e = nuevoTexto(d, Object.assign({ x: pad, w: w, color: col, alin: 'left' }, o)); e.y = y; y += alto(e) + m * 0.02; els.push(e); return e; };
+    if (prop.emoji) T({ texto: prop.emoji, tam: m * 0.08, negrita: false });
+    if (tx.titulo) T({ texto: tx.titulo, tam: m * 0.085, fuente: prop.fuenteTitulo || 'Anton', negrita: prop.fuenteTitulo === 'Montserrat' || prop.fuenteTitulo === 'Poppins', mayus: prop.estilo === 'impacto' });
+    if (tx.subtitulo) T({ texto: tx.subtitulo, tam: m * 0.036, negrita: false });
+    if (tx.destacado) T({ texto: tx.destacado, tam: m * 0.09, fuente: 'Anton', negrita: false, fondo: c.acento2 || '#facc15', color: '#111827' });
+    var yb = d.h - pad, ab = [];
+    if (tx.pie) { var pi = nuevoTexto(d, { texto: tx.pie, x: pad, w: w, tam: m * 0.024, negrita: false, color: col, alin: 'left' }); yb -= alto(pi); pi.y = yb; ab.push(pi); yb -= m * 0.02; }
+    if (tx.precio) { var pr = nuevoTexto(d, { texto: tx.precio, x: pad, w: w, tam: m * 0.11, fuente: 'Anton', negrita: false, color: col, alin: 'left' }); yb -= alto(pr); pr.y = yb; ab.push(pr); }
+    if (tx.precioAntes) { var pa = nuevoTexto(d, { texto: 'Antes ' + tx.precioAntes.replace(/^antes\s*/i, ''), x: pad, w: w, tam: m * 0.032, negrita: false, color: col, op: 0.85, alin: 'left' }); yb -= alto(pa); pa.y = yb; ab.push(pa); }
+    if (tx.producto) { var po = nuevoTexto(d, { texto: tx.producto, x: pad, w: w, tam: m * 0.045, color: col, alin: 'left' }); yb -= alto(po) + m * 0.01; po.y = yb; ab.push(po); }
+    d.els = els.concat(ab); return d;
+  }
+  function construirIA(prop, t, modo, fotos, idx) {
+    fotos = fotos || [];
+    var lay = prop.layout || ['clasico', 'escena', 'collage'][(idx || 0) % 3];
+    if (lay === 'collage' && fotos.length < 2) lay = fotos.length ? 'lado' : 'clasico';
+    if (lay === 'lado' && fotos.length) { try { return construirLado(prop, t, modo, fotos); } catch (e) { } }
+    if (lay === 'escena' && fotos.length) { try { return construirEscena(prop, t, modo, fotos); } catch (e) { } }
+    if (lay === 'collage') { try { return construirCollage(prop, t, modo, fotos); } catch (e) { } }
+    return construirClasico(prop, t, modo, fotos);
+  }
+  function construirClasico(prop, t, modo, fotos) {
     var d = docVacio(t), c = prop.colores, tx = prop.textos;
     d.nombre = prop.nombre || 'Diseño con IA';
     d.fondo = { color: c.fondo, color2: c.fondo2 || '', img: prop.fondoImg ? { src: prop.fondoImg, ajuste: 'cubrir', zoom: 1, px: 0.5, py: 0.5, op: 1, oscuro: lum(c.fondo) > 0.4 ? 0 : 0.25, desenfoque: 0 } : null };
@@ -989,15 +1068,22 @@
     var E = this, ia = E.op.ia, d = E.doc;
     var t = TAM[E.modo].find(function (x) { return x.id === d.tam; }) || { id: d.tam, w: d.w, h: d.h, mm: d.mm };
     E._iaFotos = E._iaFotos || [];
+    if (window.__mmIAFotos) { E._iaFotos = window.__mmIAFotos.slice(0, 3); window.__mmIAFotos = null; }
     var ideas = E.modo === 'cartel'
       ? ['2x1 en gaseosas de 2,25 L todo el fin de semana', 'Llevando 2 kilos de asado te regalamos el carbón', 'Liquidación de verano: hasta 50% off', '3x2 en fideos secos', 'Precio especial: yerba 1 kg a $ 4.500']
       : ['Promo del Día del Padre con 20% off en regalos', 'Llegó mercadería nueva, ¡vení a verla!', 'Envío gratis a todo el barrio en compras desde $ 30.000', 'Combo desayuno: café + 2 medialunas a $ 3.000', 'Feriado: abrimos de 9 a 13'];
     var m = E.modal('<h3 style="margin:0 0 2px">🤖 Crear con IA</h3>' +
       '<div class="est-iat"><button data-tab="dis" class="on">✨ Diseño completo</button><button data-tab="img">🖼️ Solo una imagen</button><button data-tab="ord">📌 Orden fija</button></div>' +
       '<div data-p="dis">' +
+      '<details class="est-base"><summary>📝 Indicación base para la IA <span class="est-mut">(ya viene lista; podés cambiarla)</span></summary><textarea class="est-ta" data-base rows="6"></textarea><div class="est-row"><button class="est-b" data-gbase>💾 Guardar indicación</button><button class="est-b" data-rbase>↺ Volver a la original</button></div></details>' +
       '<textarea class="est-ta" data-q rows="3" placeholder="Contá qué querés comunicar: producto, precio, promo, fechas, para quién… Ej: 2x1 en helados de 1 kg este sábado y domingo"></textarea>' +
       '<div class="est-chips">' + ideas.map(function (x) { return '<button data-idea>' + esc(x) + '</button>'; }).join('') + '</div>' +
+      '<div class="est-sub">📸 <b>Tu material</b> <span class="est-mut">fotos o videos tuyos (productos, góndolas, el local): la IA los pone en escena</span></div>' +
       '<div class="est-fotos" data-fotos></div>' +
+      '<div class="est-ref"><div class="est-sub">🎯 <b>Inspiración</b> <span class="est-mut">un diseño que te guste (imagen, video o link de redes): la IA toma la idea</span></div>' +
+      '<div class="est-fotos" data-refs></div>' +
+      '<div class="est-row"><button class="est-b" data-refadd>📎 Imagen o video de referencia</button><input class="est-in" data-link inputmode="url" placeholder="🔗 Pegá un link de Instagram, Facebook, TikTok, web…"><button class="est-b" data-linkok>Ver link</button></div></div>' +
+      '<details class="est-apr"><summary>🧠 Lo que la IA aprendió de vos <b data-nap>…</b></summary><p class="est-mut" style="margin:4px 0">Cada referencia que compartís y cada diseño que elegís queda acá. La IA lo usa en los próximos pedidos. Destildá lo que no quieras que tome.</p><div data-apr></div></details>' +
       '<label class="est-chk"><input type="checkbox" data-fondo> 🎨 Crear también fondos con IA (tarda un poco más)</label>' +
       '<button class="est-b est-ia" data-go style="width:100%;padding:12px;font-size:16px">✨ Crear 3 propuestas</button>' +
       '<div data-res></div></div>' +
@@ -1019,20 +1105,76 @@
     var fotosBox = m.querySelector('[data-fotos]');
     var pintarFotos = function () {
       fotosBox.innerHTML = E._iaFotos.map(function (f, i) { return '<div class="f" style="background-image:url(' + f.src + ')"><b data-q="' + i + '">✕</b></div>'; }).join('') +
-        (E._iaFotos.length < 3 ? '<button class="est-b" data-add>📎 Adjuntar foto' + (E._iaFotos.length ? '' : 's (producto, local, logo…)') + '</button>' : '');
+        (E._iaFotos.length < 3 ? '<button class="est-b" data-add>📎 Adjuntar ' + (E._iaFotos.length ? 'más' : 'fotos o un video') + '</button>' : '');
       fotosBox.querySelectorAll('[data-q]').forEach(function (x) { x.onclick = function () { E._iaFotos.splice(+x.getAttribute('data-q'), 1); pintarFotos(); }; });
       var add = fotosBox.querySelector('[data-add]');
       if (add) add.onclick = function () {
-        var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
+        var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*,video/*'; i.multiple = true;
         i.onchange = function () {
-          [].slice.call(i.files || [], 0, 3 - E._iaFotos.length).forEach(function (f) {
-            leerFoto(f, 1600, function (src, w, h) { E._iaFotos.push({ src: src, w: w, h: h }); pintarFotos(); });
+          [].slice.call(i.files || [], 0, 3).forEach(function (f) {
+            if (/^video\//.test(f.type)) {
+              fotosBox.insertAdjacentHTML('beforeend', '<span class="est-mut" data-cuad>🎞️ Tomando las mejores escenas del video…</span>');
+              cuadrosVideo(f, Math.max(1, 3 - E._iaFotos.length), 1600).then(function (L) { L.forEach(function (x) { if (E._iaFotos.length < 3) E._iaFotos.push(x); }); pintarFotos(); if (!L.length) aviso('No se pudo leer ese video. Probá con otro formato (MP4).', 1); });
+            } else if (E._iaFotos.length < 3) leerFoto(f, 1600, function (src, w, h) { if (E._iaFotos.length < 3) E._iaFotos.push({ src: src, w: w, h: h }); pintarFotos(); });
           });
         };
         i.click();
       };
     };
     pintarFotos();
+    // ---- indicación base (predeterminada: diseñador de supermercado) ----
+    var baseTa = m.querySelector('[data-base]'), kBase = 'mm_ia_base_' + ((typeof S !== 'undefined' && S && S.tc) || 'principal');
+    var baseLeer = function () { try { return localStorage.getItem(kBase) || BASE_IA; } catch (x) { return BASE_IA; } };
+    baseTa.value = baseLeer();
+    m.querySelector('[data-gbase]').onclick = function () { try { localStorage.setItem(kBase, baseTa.value.trim() || BASE_IA); } catch (x) { } aviso('📝 Indicación base guardada ✔'); };
+    m.querySelector('[data-rbase]').onclick = function () { baseTa.value = BASE_IA; try { localStorage.removeItem(kBase); } catch (x) { } aviso('Volvió a la indicación original.'); };
+    // ---- inspiración: imagen, video o link ----
+    E._iaRefs = E._iaRefs || [];
+    var refsBox = m.querySelector('[data-refs]');
+    var pintarRefs = function () {
+      refsBox.innerHTML = E._iaRefs.map(function (f, i) { return '<div class="f" title="' + esc(f.nota || '') + '" style="background-image:url(' + f.src + ')"><b data-qr="' + i + '">✕</b></div>'; }).join('') + (E._iaRefs.length ? '' : '<span class="est-mut">Todavía no agregaste inspiración (es opcional).</span>');
+      refsBox.querySelectorAll('[data-qr]').forEach(function (x) { x.onclick = function () { E._iaRefs.splice(+x.getAttribute('data-qr'), 1); pintarRefs(); }; });
+    };
+    var sumarRef = function (r) { if (E._iaRefs.length >= 2) E._iaRefs.shift(); E._iaRefs.push(r); pintarRefs(); aprender({ tipo: r.tipo, nota: r.nota, url: r.url || '', img: r.src }); };
+    pintarRefs();
+    m.querySelector('[data-refadd]').onclick = function () {
+      var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*,video/*';
+      i.onchange = function () {
+        var f = i.files && i.files[0]; if (!f) return;
+        if (/^video\//.test(f.type)) { refsBox.insertAdjacentHTML('beforeend', '<span class="est-mut">🎞️ Mirando el video…</span>'); cuadrosVideo(f, 1, 1200).then(function (L) { if (L[0]) sumarRef({ src: L[0].src, w: L[0].w, h: L[0].h, tipo: 'video', nota: 'Video de referencia: ' + f.name }); else { pintarRefs(); aviso('No se pudo leer ese video.', 1); } }); }
+        else leerFoto(f, 1200, function (src, w, h) { sumarRef({ src: src, w: w, h: h, tipo: 'imagen', nota: 'Diseño de referencia: ' + f.name }); });
+      };
+      i.click();
+    };
+    var linkIn = m.querySelector('[data-link]');
+    m.querySelector('[data-linkok]').onclick = function () {
+      var u = linkIn.value.trim(), b = this; if (!/^https?:\/\/|^www\./i.test(u)) { linkIn.focus(); return aviso('Pegá un link que empiece con https://', 1); }
+      b.disabled = true; b.textContent = 'Mirando…';
+      api('mkLinkLeer', S.token, u).then(function (r) {
+        if (!r.img) { aviso(r.titulo ? 'Ese link no deja ver su imagen. Guardé la idea en texto: «' + r.titulo + '».' : 'Ese link no deja ver su contenido (pasa en algunas cuentas privadas). Probá con una captura de pantalla.', 1); if (r.titulo || r.desc) aprender({ tipo: 'link', nota: 'Link: ' + (r.titulo || '') + (r.desc ? ' — ' + r.desc : ''), url: u, img: '' }); return; }
+        var im = new Image(); im.onload = function () { sumarRef({ src: r.img, w: im.width, h: im.height, tipo: 'link', url: u, nota: 'Link' + (r.sitio ? ' de ' + r.sitio : '') + ': ' + (r.titulo || u) + (r.desc ? ' — ' + r.desc.slice(0, 160) : '') }); linkIn.value = ''; }; im.src = r.img;
+      }).catch(function (e) { aviso(e.message || 'No se pudo abrir el link.', 1); }).then(function () { b.disabled = false; b.textContent = 'Ver link'; });
+    };
+    // ---- lo aprendido (se guarda en el servidor de la tienda) ----
+    var aprBox = m.querySelector('[data-apr]'), napB = m.querySelector('[data-nap]');
+    var APR = E._apr || [];
+    var pintarApr = function () {
+      napB.textContent = '(' + APR.filter(function (a) { return a.usar; }).length + ')';
+      aprBox.innerHTML = APR.length ? APR.map(function (a, i) {
+        return '<div class="est-apri"><label><input type="checkbox" data-au="' + i + '"' + (a.usar ? ' checked' : '') + '></label>' + (a.img ? '<img src="' + a.img + '">' : '<span class="est-apric">' + (a.tipo === 'eleccion' ? '⭐' : '🔗') + '</span>') + '<input class="est-in" data-an="' + i + '" value="' + esc(a.nota || '') + '"><button class="est-b" data-ab="' + i + '" title="Olvidar">🗑️</button></div>';
+      }).join('') : '<p class="est-mut">Todavía no aprendió nada. Compartí una inspiración o elegí un diseño.</p>';
+      aprBox.querySelectorAll('[data-au]').forEach(function (x) { x.onchange = function () { var a = APR[+x.getAttribute('data-au')]; a.usar = x.checked; api('mkRefGuardar', S.token, { id: a.id, usar: a.usar, nota: a.nota }).catch(function () { }); pintarApr(); }; });
+      aprBox.querySelectorAll('[data-an]').forEach(function (x) { x.onchange = function () { var a = APR[+x.getAttribute('data-an')]; a.nota = x.value.slice(0, 300); api('mkRefGuardar', S.token, { id: a.id, usar: a.usar, nota: a.nota }).catch(function () { }); }; });
+      aprBox.querySelectorAll('[data-ab]').forEach(function (x) { x.onclick = function () { var a = APR[+x.getAttribute('data-ab')]; APR.splice(+x.getAttribute('data-ab'), 1); E._apr = APR; pintarApr(); api('mkRefBorrar', S.token, a.id).catch(function () { }); }; });
+    };
+    var aprender = function (o) {
+      (o.img ? achicar(o.img, 320) : Promise.resolve('')).then(function (mini) {
+        return api('mkRefGuardar', S.token, { tipo: o.tipo, nota: String(o.nota || '').slice(0, 300), url: o.url || '', img: mini, usar: true });
+      }).then(function (r) { if (r && r.ref) { if (o.tipo !== 'eleccion') { E._aprNuevos = E._aprNuevos || {}; E._aprNuevos[r.ref.id] = 1; } APR.unshift(r.ref); E._apr = APR; pintarApr(); } }).catch(function () { });
+    };
+    E._aprender = aprender;
+    pintarApr();
+    if (typeof api === 'function' && typeof S !== 'undefined' && S && S.token) api('mkRefLista', S.token).then(function (L) { APR = L || []; E._apr = APR; pintarApr(); }).catch(function () { napB.textContent = ''; });
     // orden fija
     var ord = m.querySelector('[data-orden]'), ordv = m.querySelector('[data-ordenv]');
     ia.orden().then(function (r) { ord.value = r.orden || ''; ordv.value = r.ordenVideo || ''; }).catch(function () { });
@@ -1047,14 +1189,28 @@
       b.disabled = true;
       var fondoIA = m.querySelector('[data-fondo]').checked;
       res.innerHTML = '<div class="est-cargando"><b>🤖</b>Pensando 3 propuestas' + (fondoIA ? ' y pintando los fondos (hasta 40 segundos)…' : '…') + '</div>';
-      var chicas = E._iaFotos.map(function (f) { return achicar(f.src, 768); });
-      Promise.all(chicas).then(function (imgs) {
-        return ia.diseno({ pedido: q.value.trim(), modo: E.modo, fondoIA: fondoIA, imagenes: imgs, tam: { w: d.w, h: d.h } });
+      var mat = E._iaFotos.slice(0, 3), refs = (E._iaRefs || []).slice(0, 2);
+      var aprUsar = (E._apr || []).filter(function (a) { return a.usar; });
+      var aprImgs = aprUsar.filter(function (a) { return a.img && !(E._aprNuevos || {})[a.id]; }).slice(0, Math.max(0, 4 - mat.length - refs.length));
+      var notas = aprUsar.map(function (a) { return '- ' + a.nota; }).filter(function (x) { return x.length > 3; }).slice(0, 12);
+      var base = (m.querySelector('[data-base]').value || BASE_IA).trim();
+      var roles = [];
+      if (mat.length) roles.push('Imágenes 1 a ' + mat.length + ': MATERIAL del comercio (fotos/escenas de video). Usalas como foto principal del diseño.');
+      if (refs.length + aprImgs.length) roles.push('Imágenes ' + (mat.length + 1) + ' a ' + (mat.length + refs.length + aprImgs.length) + ': REFERENCIAS DE ESTILO. No son productos: tomá de ellas la idea, la composición, los colores, las tipografías y el tono, y hacé 3 propuestas distintas inspiradas en eso.');
+      var pedidoTxt = base + '\n\nLO QUE QUIERO HOY: ' + (q.value.trim() || 'Una publicación atractiva con el material que adjunto.') +
+        (roles.length ? '\n\n' + roles.join('\n') : '') +
+        (notas.length ? '\n\nLO QUE YA APRENDISTE DE MIS GUSTOS (tenelo en cuenta):\n' + notas.join('\n') : '') +
+        '\n\nHacé 3 propuestas bien distintas entre sí.';
+      var lista = mat.map(function (f) { return f.src; }).concat(refs.map(function (f) { return f.src; }), aprImgs.map(function (a) { return a.img; }));
+      Promise.all(lista.map(function (src) { return achicar(src, 768); })).then(function (imgs) {
+        imgs = imgs.filter(Boolean);
+        return ia.diseno({ pedido: pedidoTxt, modo: E.modo, fondoIA: fondoIA, imagenes: imgs, tam: { w: d.w, h: d.h } })
+          .catch(function (e) { if (imgs.length > 3) return ia.diseno({ pedido: pedidoTxt, modo: E.modo, fondoIA: fondoIA, imagenes: imgs.slice(0, 3), tam: { w: d.w, h: d.h } }); throw e; });
       }).then(function (r) {
         res.innerHTML = (r.consejo ? '<p class="est-mut" style="margin:10px 0 0">💡 ' + esc(r.consejo) + '</p>' : '') + '<div class="est-res"></div>';
         var g = res.querySelector('.est-res');
-        r.propuestas.forEach(function (p) {
-          var doc = construirIA(p, t, E.modo, E._iaFotos);
+        r.propuestas.forEach(function (p, pi_) {
+          var doc = construirIA(p, t, E.modo, E._iaFotos, pi_);
           var box = document.createElement('div'); box.className = 'r';
           var c = document.createElement('canvas'), k = 240 / Math.max(doc.w, doc.h);
           c.width = Math.round(doc.w * k); c.height = Math.round(doc.h * k);
@@ -1066,6 +1222,7 @@
           box.querySelector('button').onclick = function () {
             if (E.doc.els.length && !confirm('Reemplaza lo que hay en la hoja (podés volver con ↶ Deshacer). ¿Seguir?')) return;
             E.cargar(doc); E.cambio(); m.cerrar(); aviso('Listo. Ahora podés mover, cambiar o borrar cualquier cosa.');
+            try { if (E._aprender) E._aprender({ tipo: 'eleccion', nota: 'Le gustó: «' + (p.nombre || 'diseño') + '» (' + (['estilo clásico', 'foto de fondo en escena', (E._iaFotos.length > 1 ? 'collage de fotos' : 'foto con panel al costado')][pi_ % 3]) + (p.estilo ? ', ' + p.estilo : '') + (p.colores ? ', colores ' + [p.colores.fondo, p.colores.acento].filter(Boolean).join(' y ') : '') + ')', img: c.toDataURL('image/jpeg', 0.8) }); } catch (x) { }
           };
           g.appendChild(box);
         });
@@ -1091,6 +1248,27 @@
     if (inicial) q.value = inicial;
     setTimeout(function () { q.focus(); }, 60);
   };
+  var BASE_IA = 'Sos un diseñador gráfico profesional de publicidad para supermercados y comercios de barrio. Con las fotos y videos que te paso (góndolas, productos, el local, la gente comprando) armá piezas listas para publicar en redes y en la pantalla del local. ' +
+    'Composición limpia y equilibrada, como hecha por una agencia: jerarquía clara (titular corto e impactante, producto, precio bien grande y visible), colores vivos que contrasten y combinen con las fotos, tipografías legibles, un sello o estallido para la oferta, márgenes prolijos y nada amontonado. ' +
+    'Poné el producto y la oferta en primer plano. Al pie, el nombre y los datos del comercio. Español de Argentina, tono cercano y entusiasta.';
+  // Toma n escenas de un video (al 20%, 50% y 80%), como fotos
+  function cuadrosVideo(file, n, max) {
+    return new Promise(function (ok) {
+      var url = URL.createObjectURL(file), v = document.createElement('video'), out = [], marcas = n <= 1 ? [0.35] : n === 2 ? [0.25, 0.7] : [0.2, 0.5, 0.8], i = 0, listo = false;
+      var fin = function () { if (listo) return; listo = true; try { URL.revokeObjectURL(url); } catch (x) { } ok(out); };
+      v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+      v.onerror = fin; setTimeout(fin, 20000);
+      v.onloadedmetadata = function () { if (!v.duration || !isFinite(v.duration)) { v.currentTime = 0.5; } else v.currentTime = v.duration * marcas[0]; };
+      v.onseeked = function () {
+        try {
+          var k = Math.min(1, (max || 1600) / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
+          c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+          c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); out.push({ src: c.toDataURL('image/jpeg', 0.86), w: c.width, h: c.height });
+        } catch (x) { }
+        i++; if (i < marcas.length && v.duration && isFinite(v.duration)) v.currentTime = v.duration * marcas[i]; else fin();
+      };
+    });
+  }
   function achicar(src, max) {
     return new Promise(function (ok) {
       var im = new Image();
@@ -1376,6 +1554,9 @@
       '.est-b{border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:9px;padding:7px 11px;font-size:14px;cursor:pointer;white-space:nowrap}' +
       '.est-ia{background:linear-gradient(135deg,#7c3aed,#0ea5e9);color:#fff;border:0;font-weight:700}.est-ia:hover{filter:brightness(1.1);background:linear-gradient(135deg,#7c3aed,#0ea5e9)}' +
       '.est-iat{display:flex;gap:6px;margin:6px 0 10px}.est-iat button{flex:1;border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px;cursor:pointer;font-weight:600}.est-iat button.on{background:#0f172a;color:#fff;border-color:#0f172a}' +
+      '.est-sub{margin:10px 0 2px;font-size:14px}.est-ref{border:1px dashed #a78bfa;border-radius:12px;padding:8px 10px;margin:8px 0;background:#faf5ff}.est-ref .est-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.est-ref .est-in{flex:1;min-width:180px}' +
+      '.est-in{border:1px solid #cbd5e1;border-radius:9px;padding:7px 9px;font:14px system-ui;box-sizing:border-box}.est-base,.est-apr{border:1px solid #e2e8f0;border-radius:12px;padding:8px 10px;margin:6px 0;background:#f8fafc}.est-base summary,.est-apr summary{cursor:pointer;font-weight:600}' +
+      '.est-apri{display:flex;gap:8px;align-items:center;margin:5px 0}.est-apri img,.est-apric{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none;display:grid;place-items:center;background:#ede9fe;font-size:20px}.est-apri .est-in{flex:1;min-width:0}' +
       '.est-ta{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:10px;padding:10px;font:15px system-ui;resize:vertical}' +
       '.est-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.est-chips button{border:1px solid #e2e8f0;background:#f8fafc;border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer}.est-chips button:hover{background:#eef2ff}' +
       '.est-fotos{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}.est-fotos .f{position:relative;width:64px;height:64px;border-radius:8px;background:#f1f5f9 center/cover;border:1px solid #cbd5e1}.est-fotos .f b{position:absolute;top:-6px;right:-6px;background:#be123c;color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px;display:flex;align-items:center;justify-content:center;cursor:pointer}' +
@@ -1524,6 +1705,60 @@
     var orden = [tipo].concat(['flyer', 'cartel', 'video'].filter(function (t) { return t !== tipo; }));
     return '<div class="mmi-acts">' + orden.map(function (t, i) { return '<button type="button" class="' + (i === 0 ? 'p' : '') + '" data-t="' + t + '" data-q="' + esc(pedido) + '">' + ICO[t] + '</button>'; }).join('') + '</div>';
   }
+
+  // ---------------- 📆 Una publicación nueva cada día (marketing argentino, sin esperar a la IA) ----------------
+  var RECETAS = ['Milanesas con puré', 'Fideos con tuco', 'Guiso de lentejas', 'Empanadas caseras', 'Pastel de papa', 'Tortilla de papas', 'Pizza casera', 'Ñoquis del 29', 'Tarta de jamón y queso', 'Arroz con pollo', 'Chipá', 'Budín de limón', 'Alfajores de maicena', 'Chocotorta', 'Hamburguesas caseras', 'Ensalada rusa', 'Polenta con salsa', 'Pollo al horno con papas', 'Sopa de verduras', 'Panqueques con dulce de leche'];
+  var PREGUNTAS = ['¿Qué te gustaría comer hoy? 🍝 Fideos con tuco · 🥩 Milanesa con papas fritas · 🍕 Pizza casera. ¡Votá en comentarios y te armamos el combo!', '¿Mate dulce o amargo? 🧉 Contanos y te dejamos una promo en yerba.', '¿Qué no puede faltar en tu asado? 🔥 Elegí: chorizo, morcilla, vacío o provoleta.', '¿Dulce de leche clásico o repostero? 🍮 El que gane tiene precio especial el finde.', '¿Qué cocinás cuando llueve? ☔ Torta fritas, guiso o pastelitos. Comentá y te mandamos los ingredientes.', 'Completá la frase: «El mejor desayuno es…» ☕🥐', '¿Pizza con o sin aceitunas? 🍕 ¡Se arma el debate!', '¿Qué te falta para la cena de hoy? Decinos y te lo llevamos 🛵'];
+  var MUESTRAS = ['Llegó mercadería nueva: mostrá la góndola recién repuesta 📦', 'Así arrancamos el día: foto del local abierto y ordenado ☀️', 'Las frutas y verduras más frescas de la semana 🍅🥬', 'Detrás de escena: cómo armamos los pedidos con cuidado 🛒', 'Conocé al equipo: presentá a quien te atiende 👋', 'El rincón de las ofertas: foto de los carteles de hoy 🏷️'];
+  var CONSEJOS = ['Truco: cómo conservar el pan fresco más días 🍞', '5 ideas de viandas para la semana con productos de la tienda 🥪', 'Cómo armar una picada para 6 sin gastar de más 🧀', 'Lista de compras inteligente: ahorrá armando el menú semanal 📝', 'Qué llevar a la escuela: colaciones ricas y rápidas 🍎', 'Cómo elegir la carne para el asado según el corte 🥩'];
+  var DIAS_TIPO = ['comunidad', 'producto', 'receta', 'pregunta', 'anticipo', 'promo', 'muestra'];   // domingo..sábado
+  var TIPOS = { producto: ['🛒', 'Mostrar un producto', 'flyer'], anticipo: ['👀', 'Anticipo de precio', 'flyer'], receta: ['🍳', 'Receta con tus productos', 'flyer'], pregunta: ['❓', 'Pregunta a la gente', 'flyer'], promo: ['🔥', 'Promo del finde', 'cartel'], muestra: ['📸', 'Mostrar el local', 'video'], consejo: ['💡', 'Consejo útil', 'flyer'], comunidad: ['🤝', 'Comunidad y humor', 'flyer'] };
+  function prods() { try { return ((typeof S !== 'undefined' && S && S.tienda && S.tienda.productos) || []).filter(function (p) { return p.Visible !== 'NO' && p.Nombre; }); } catch (e) { return []; } }
+  function $p(n) { return '$ ' + Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 }); }
+  function semilla(d, k) { return d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate() + (k || 0) * 7; }
+  function elegir(L, n) { return L.length ? L[Math.abs(n) % L.length] : null; }
+  function ideaDe(tipo, d, k) {
+    var n = semilla(d, k), P = prods(), p = elegir(P, n * 13), nom = p ? p.Nombre : 'tu producto estrella', pr = p && Number(p.PrecioUnidad) ? $p(p.PrecioUnidad) : '';
+    var t = TIPOS[tipo] || TIPOS.producto, txt;
+    switch (tipo) {
+      case 'producto': txt = 'Mostrá «' + nom + '»' + (pr ? ' a ' + pr : '') + ': foto grande, precio bien visible y una frase que tiente («Ideal para la merienda», «El que no falla»). Cerrá con «Pedilo por la tienda en línea 🛵».'; break;
+      case 'anticipo': txt = '¡Se viene! 👀 Anticipo: este finde «' + nom + '»' + (pr ? ' a precio especial (hoy ' + pr + ')' : ' con precio especial') + '. Pedí que activen las notificaciones o que te escriban «QUIERO» para reservar.'; break;
+      case 'receta': var r = elegir(RECETAS, n); txt = 'Receta fácil: ' + r + '. Paso a paso corto y la lista de ingredientes con «Todo lo conseguís acá» y el precio del combo.'; break;
+      case 'pregunta': txt = elegir(PREGUNTAS, n); break;
+      case 'promo': txt = 'Promo del finde: 2x1 o combo con «' + nom + '». Cartel bien llamativo, fecha de validez y «hasta agotar stock».'; break;
+      case 'muestra': txt = elegir(MUESTRAS, n) + '. Grabá 10 segundos con el celular y armá el video con música.'; break;
+      case 'consejo': txt = elegir(CONSEJOS, n) + '. Terminá recomendando 2 o 3 productos de la tienda.'; break;
+      default: txt = elegir(PREGUNTAS.concat(CONSEJOS), n) + ' Respondé los comentarios: así la publicación llega a más gente.';
+    }
+    return { tipo: tipo, ico: t[0], nombre: t[1], hacer: t[2], texto: txt };
+  }
+  var OTRA = 0;
+  function diaria(cont, op) {
+    var hoy = new Date(), box = cont.querySelector('[data-dia]'); if (!box) return;
+    var tipo = OTRA ? Object.keys(TIPOS)[(semilla(hoy) + OTRA) % Object.keys(TIPOS).length] : DIAS_TIPO[hoy.getDay()];
+    var i = ideaDe(tipo, hoy, OTRA);
+    box.innerHTML = '<div class="mmi-c pronto"><div><span class="mmi-chip hoy">' + i.ico + ' ' + esc(i.nombre) + '</span></div><div style="font-size:15px;margin:6px 0">' + esc(i.texto) + '</div>' + botones(i.hacer, i.nombre + ': ' + i.texto) + '</div>';
+  }
+  function semana(cont) {
+    var hoy = new Date(), out = [];
+    for (var k = 0; k < 7; k++) { var d = mas(hoy, k), i = ideaDe(DIAS_TIPO[d.getDay()], d, 0); out.push('<div class="mmi-c"><b>' + DIA[d.getDay()] + ' ' + d.getDate() + '</b><div><span class="mmi-chip">' + i.ico + ' ' + esc(i.nombre) + '</span></div><div style="font-size:13px">' + esc(i.texto) + '</div>' + botones(i.hacer, i.nombre + ': ' + i.texto) + '</div>'); }
+    cont.querySelector('[data-sem]').innerHTML = '<div class="mmi-grid">' + out.join('') + '</div>';
+  }
+  function recetaFoto(op) {
+    var f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.capture = 'environment';
+    f.onchange = function () {
+      var a = f.files && f.files[0]; if (!a) return;
+      var rd = new FileReader(); rd.onload = function () {
+        var im = new Image(); im.onload = function () {
+          var k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          window.__mmIAFotos = [{ src: c.toDataURL('image/jpeg', 0.86), w: c.width, h: c.height }];
+          op.accion('flyer', 'Mirá la foto: reconocé los productos y proponé una receta argentina fácil y rica que se pueda hacer con ellos. Título tentador, ingredientes en lista corta, «Todo lo conseguís acá» y una invitación a comprar el combo de ingredientes.');
+        }; im.src = rd.result;
+      }; rd.readAsDataURL(a);
+    };
+    f.click();
+  }
   function render(cont, op) {
     estilos();
     var hoy = new Date(), est = estacion(hoy), L = proximas(75);
@@ -1532,6 +1767,9 @@
       '<div class="mmi-box"><h3>🤖 Ideas para hoy con IA</h3><p class="mut" style="margin:4px 0 0">Mira tus próximas fechas, la estación y lo más buscado hoy en Argentina, y te propone 6 publicaciones listas para armar.</p>' +
       '<input class="mmi-q" data-q placeholder="Opcional: contale algo (ej: tengo mucho stock de gaseosas, quiero vender más fiambre)">' +
       '<button type="button" class="mmi-ia" data-ia>✨ Darme ideas</button><div data-iares></div></div></div>' +
+      '<div class="mmi-box"><h3>📆 Tu publicación de hoy</h3><p class="mut" style="margin:4px 0 0">Una idea nueva cada día para mantener tus redes activas y vender más: productos, anticipos de precio, recetas, preguntas a la gente, promos y fotos del local.</p><div data-dia></div>' +
+      '<div class="mmi-acts" style="margin-top:6px"><button type="button" data-otra>🔄 Otra idea</button><button type="button" data-rec>📷 Receta a partir de una foto</button><button type="button" data-vsem>🗓️ Plan de la semana</button></div>' +
+      '<div class="mmi-tend" style="margin-top:8px">' + Object.keys(TIPOS).map(function (k) { return '<span data-tipo="' + k + '" style="cursor:pointer">' + TIPOS[k][0] + ' ' + TIPOS[k][1] + '</span>'; }).join('') + '</div><div data-sem></div></div>' +
       '<div class="mmi-box"><h3>📅 Próximas fechas para vender más</h3><p class="mut" style="margin:4px 0 0">Conviene publicar entre 3 y 7 días antes. Tocá un botón y se abre el editor con la idea lista para crear con IA.</p><div class="mmi-grid">' +
       L.map(function (f) {
         var pedido = f.n + ': ' + f.idea;
@@ -1547,11 +1785,17 @@
         }).join('') + '</div>';
     }
     if (ULT) pintarIA(ULT);
+    diaria(cont, op);
+    cont.querySelector('[data-otra]').onclick = function () { OTRA++; diaria(cont, op); };
+    cont.querySelector('[data-rec]').onclick = function () { recetaFoto(op); };
+    cont.querySelector('[data-vsem]').onclick = function () { var sm = cont.querySelector('[data-sem]'); if (sm.innerHTML) sm.innerHTML = ''; else semana(cont); };
+    cont.querySelectorAll('[data-tipo]').forEach(function (x) { x.onclick = function () { var i = ideaDe(x.getAttribute('data-tipo'), new Date(), ++OTRA), box = cont.querySelector('[data-dia]'); box.innerHTML = '<div class="mmi-c pronto"><div><span class="mmi-chip hoy">' + i.ico + ' ' + esc(i.nombre) + '</span></div><div style="font-size:15px;margin:6px 0">' + esc(i.texto) + '</div>' + botones(i.hacer, i.nombre + ': ' + i.texto) + '</div>'; }; });
     cont.querySelector('[data-ia]').onclick = function () {
       var b = this; if (!op.ia || !op.ia.ideas) return;
       b.disabled = true; res.innerHTML = '<p class="mut" style="text-align:center;padding:14px">🤖 Pensando ideas…</p>';
       var fechas = L.slice(0, 10).map(function (f) { return { fecha: f.d.getDate() + ' de ' + MES[f.d.getMonth()], nombre: f.n }; });
-      op.ia.ideas({ fechas: fechas, estacion: est.n, pedido: cont.querySelector('[data-q]').value.trim() }).then(function (r) {
+      var extra = 'Pensá como un community manager argentino (español rioplatense, cercano). Variá los tipos: mostrar un producto, anticipo de precio o lanzamiento, receta con productos de la tienda, pregunta a la gente (ej: «¿qué te gustaría comer hoy?») o encuesta, promo, foto o video del local, consejo útil y humor. Todas tienen que invitar a comprar en la tienda.';
+      op.ia.ideas({ fechas: fechas, estacion: est.n, pedido: (cont.querySelector('[data-q]').value.trim() + '\n' + extra).trim() }).then(function (r) {
         ULT = { dia: new Date().toDateString(), ideas: r.ideas, tendencias: r.tendencias };
         try { localStorage.setItem('mm_ideas_ia', JSON.stringify(ULT)); } catch (e) { }
         pintarIA(ULT);
@@ -1559,7 +1803,7 @@
         .then(function () { b.disabled = false; });
     };
     cont.addEventListener('click', function (e) {
-      var x = e.target.closest && e.target.closest('.mmi-acts button'); if (!x) return;
+      var x = e.target.closest && e.target.closest('.mmi-acts button[data-t]'); if (!x) return;
       op.accion(x.getAttribute('data-t'), x.getAttribute('data-q'));
     });
   }
