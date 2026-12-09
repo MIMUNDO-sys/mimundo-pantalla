@@ -20,16 +20,17 @@ function destTienda_(tid) {
   try { var t = rowsM_('Tiendas').find(function (x) { return x.ID === tid; }) || {}; return { codigo: String(t.Codigo || ''), nombre: String(t.Nombre || '') }; }
   catch (e) { return { codigo: '', nombre: '' }; }
 }
+function destTabla_() { var c = CacheService.getScriptCache(); if (c.get('DEST_T1')) return; dbSql_("CREATE TABLE IF NOT EXISTS destacados (tienda_id TEXT, producto_id TEXT, nombre TEXT, precio NUMERIC, img TEXT, tipo TEXT, codigo TEXT, tienda TEXT, orden INT DEFAULT 0, ts TIMESTAMPTZ DEFAULT now(), PRIMARY KEY (tienda_id, producto_id))", []); c.put('DEST_T1', '1', 21600); }
 // ADMIN: los destacados de mi tienda (máx 3)
 function destMios(tok) {
-  const u = sesion_(tok); if (!u || (u.Rol !== 'admin' && u.Rol !== 'vendedor')) fail_('Solo el equipo de la tienda.'); cotTablas_();
+  const u = sesion_(tok); if (!u || (u.Rol !== 'admin' && u.Rol !== 'vendedor')) fail_('Solo el equipo de la tienda.'); destTabla_();
   const items = dbSql_('SELECT producto_id, nombre, precio, img, tipo FROM destacados WHERE tienda_id = $1 ORDER BY orden, producto_id LIMIT 3', [vpTid_()])
     .map(function (r) { return { id: r.producto_id, nombre: r.nombre || '', precio: Number(r.precio) || 0, img: r.img || '', tipo: r.tipo || 'Producto' }; });
   return { max: 3, n: items.length, ids: items.map(function (x) { return x.id; }), items: items };
 }
 // ADMIN: destacar / sacar un producto de la página principal (máx 3)
 function destToggle(tok, o) {
-  const u = sesion_(tok); if (!u || u.Rol !== 'admin') fail_('Solo el dueño de la tienda.'); cotTablas_(); o = o || {};
+  const u = sesion_(tok); if (!u || u.Rol !== 'admin') fail_('Solo el dueño de la tienda.'); destTabla_(); o = o || {};
   const tid = vpTid_(), pid = String(o.id || ''); if (!pid) fail_('Falta el producto.');
   if (o.on) {
     const n = Number((dbSql_('SELECT count(*) AS c FROM destacados WHERE tienda_id = $1', [tid])[0] || {}).c) || 0;
@@ -45,7 +46,7 @@ function destToggle(tok, o) {
 }
 // PÚBLICO: destacados de todas las tiendas para la portada (máx 3 por tienda)
 function destPortada() {
-  cotTablas_();
+  destTabla_();
   const rows = dbSql_('SELECT tienda_id, producto_id, nombre, precio, img, tipo, codigo, tienda, orden FROM destacados ORDER BY tienda_id, orden, producto_id', []);
   const grupos = {}, orden = [];
   rows.forEach(function (r) {

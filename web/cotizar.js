@@ -238,10 +238,10 @@
       if (typeof dirIr === 'function') { await dirIr(codigo); setTimeout(function () { try { if (typeof addCart === 'function') addCart(pid); } catch (x) { } }, 250); }
     } catch (x) { aviso('No se pudo agregar', 1); if (btn) { btn.disabled = false; btn.textContent = 'Agregar'; } }
   }
-  if (typeof window.pintarHome === 'function') {
-    var _ph = window.pintarHome;
-    window.pintarHome = function () { var r = _ph.apply(this, arguments); setTimeout(function () { try { destSeccion(); } catch (x) { } }, 30); return r; };
-  }
+  // la portada se re-dibuja sola; insertamos la sección cuando aparece #por_sec
+  function destTry() { try { if (document.getElementById('por_sec') && !document.getElementById('dest_sec')) destSeccion(); } catch (x) { } }
+  try { var _mo = new MutationObserver(function () { destTry(); }); _mo.observe(document.documentElement, { childList: true, subtree: true }); } catch (x) { }
+  setInterval(destTry, 3000); setTimeout(destTry, 400);
 
   // ===================== DUEÑO/VENDEDOR: pestaña Cotizaciones =====================
   var TCOT = '📋 Cotizaciones', FILT = 'pendiente';
