@@ -10,9 +10,50 @@ function cotTablas_() {
     { query: "ALTER TABLE prod_rel ADD COLUMN IF NOT EXISTS extra_val NUMERIC" },
     { query: "CREATE TABLE IF NOT EXISTS cotizaciones (id TEXT PRIMARY KEY, tienda_id TEXT, producto_id TEXT, producto TEXT, cliente_id TEXT, cliente TEXT, contacto TEXT, items TEXT, especial TEXT, estimado NUMERIC, estado TEXT DEFAULT 'pendiente', precio NUMERIC, respuesta TEXT, ts TIMESTAMPTZ DEFAULT now(), resp_ts TIMESTAMPTZ)" },
     { query: "CREATE INDEX IF NOT EXISTS cot_t ON cotizaciones (tienda_id, ts DESC)" },
-    { query: "CREATE INDEX IF NOT EXISTS cot_c ON cotizaciones (cliente_id, ts DESC)" }
+    { query: "CREATE INDEX IF NOT EXISTS cot_c ON cotizaciones (cliente_id, ts DESC)" },
+    { query: "CREATE TABLE IF NOT EXISTS destacados (tienda_id TEXT, producto_id TEXT, nombre TEXT, precio NUMERIC, img TEXT, tipo TEXT, codigo TEXT, tienda TEXT, orden INT DEFAULT 0, ts TIMESTAMPTZ DEFAULT now(), PRIMARY KEY (tienda_id, producto_id))" }
   ]);
-  c.put('COT_T2', '1', 21600);
+  c.put('COT_T3', '1', 21600);
+}
+// datos de la tienda (código/nombre) para los destacados
+function destTienda_(tid) {
+  try { var t = rowsM_('Tiendas').find(function (x) { return x.ID === tid; }) || {}; return { codigo: String(t.Codigo || ''), nombre: String(t.Nombre || '') }; }
+  catch (e) { return { codigo: '', nombre: '' }; }
+}
+// ADMIN: los destacados de mi tienda (máx 3)
+function destMios(tok) {
+  const u = sesion_(tok); if (!u || (u.Rol !== 'admin' && u.Rol !== 'vendedor')) fail_('Solo el equipo de la tienda.'); cotTablas_();
+  const items = dbSql_('SELECT producto_id, nombre, precio, img, tipo FROM destacados WHERE tienda_id = $1 ORDER BY orden, producto_id LIMIT 3', [vpTid_()])
+    .map(function (r) { return { id: r.producto_id, nombre: r.nombre || '', precio: Number(r.precio) || 0, img: r.img || '', tipo: r.tipo || 'Producto' }; });
+  return { max: 3, n: items.length, ids: items.map(function (x) { return x.id; }), items: items };
+}
+// ADMIN: destacar / sacar un producto de la página principal (máx 3)
+function destToggle(tok, o) {
+  const u = sesion_(tok); if (!u || u.Rol !== 'admin') fail_('Solo el dueño de la tienda.'); cotTablas_(); o = o || {};
+  const tid = vpTid_(), pid = String(o.id || ''); if (!pid) fail_('Falta el producto.');
+  if (o.on) {
+    const n = Number((dbSql_('SELECT count(*) AS c FROM destacados WHERE tienda_id = $1', [tid])[0] || {}).c) || 0;
+    const ya = dbSql_('SELECT 1 FROM destacados WHERE tienda_id = $1 AND producto_id = $2', [tid, pid]).length;
+    if (!ya && n >= 3) fail_('Ya tenés 3 productos en la página principal. Sacá uno para agregar otro.');
+    const ti = destTienda_(tid);
+    dbSql_('INSERT INTO destacados (tienda_id, producto_id, nombre, precio, img, tipo, codigo, tienda, orden) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (tienda_id, producto_id) DO UPDATE SET nombre = $3, precio = $4, img = $5, tipo = $6, codigo = $7, tienda = $8',
+      [tid, pid, String(o.nombre || '').slice(0, 90), cotNum_(o.precio), String(o.img || '').slice(0, 400), o.tipo === 'Servicio' ? 'Servicio' : 'Producto', ti.codigo, ti.nombre, n]);
+  } else {
+    dbSql_('DELETE FROM destacados WHERE tienda_id = $1 AND producto_id = $2', [tid, pid]);
+  }
+  return destMios(tok);
+}
+// PÚBLICO: destacados de todas las tiendas para la portada (máx 3 por tienda)
+function destPortada() {
+  cotTablas_();
+  const rows = dbSql_('SELECT tienda_id, producto_id, nombre, precio, img, tipo, codigo, tienda, orden FROM destacados ORDER BY tienda_id, orden, producto_id', []);
+  const grupos = {}, orden = [];
+  rows.forEach(function (r) {
+    var k = r.tienda_id;
+    if (!grupos[k]) { grupos[k] = { codigo: r.codigo || '', tienda: r.tienda || '', principal: r.tienda_id === TENANT_PRINCIPAL, productos: [] }; orden.push(k); }
+    if (grupos[k].productos.length < 3) grupos[k].productos.push({ id: r.producto_id, nombre: r.nombre || '', precio: Number(r.precio) || 0, img: r.img || '', tipo: r.tipo || 'Producto' });
+  });
+  return orden.map(function (k) { return grupos[k]; }).filter(function (g) { return g.productos.length; });
 }
 // normaliza el recargo: tipo 'monto' | 'pct' | '' , valor >= 0
 function cotExtra_(et, ev) {
@@ -85,5 +126,5 @@ function cotizResponder(tok, id, o) {
   if (r.cliente_id) try { pushEnviar_({ uids: [r.cliente_id], titulo: '📋 Te respondieron tu presupuesto' + (r.producto ? ' · ' + r.producto : ''), cuerpo: (precio != null ? 'Precio: $' + precio.toLocaleString('es-AR') : '') + (resp ? (precio != null ? ' · ' : '') + resp.slice(0, 90) : ''), tag: 'cot-' + id, url: '/' }); } catch (e) { }
   return { ok: 1, estado: estado };
 }
-try { PUB_EXTRA_.cotizRel = cotizRel; PUB_EXTRA_.cotizarCrear = cotizarCrear; ['cotizRel', 'cotizarCrear'].forEach(function (n) { if (PUBLICAS_T_.indexOf(n) < 0) PUBLICAS_T_.push(n); }); } catch (e) { }
-try { RPC_PERMITIDAS_.push('cotizRel', 'cotizarCrear', 'cotizRelGuardar', 'cotizMias', 'cotizTienda', 'cotizResponder'); } catch (e) { }
+try { PUB_EXTRA_.cotizRel = cotizRel; PUB_EXTRA_.cotizarCrear = cotizarCrear; PUB_EXTRA_.destPortada = destPortada; ['cotizRel', 'cotizarCrear', 'destPortada'].forEach(function (n) { if (PUBLICAS_T_.indexOf(n) < 0) PUBLICAS_T_.push(n); }); } catch (e) { }
+try { RPC_PERMITIDAS_.push('cotizRel', 'cotizarCrear', 'cotizRelGuardar', 'cotizMias', 'cotizTienda', 'cotizResponder', 'destMios', 'destToggle', 'destPortada'); } catch (e) { }

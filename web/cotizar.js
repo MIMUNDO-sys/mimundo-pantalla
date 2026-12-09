@@ -19,7 +19,14 @@
       + '#cot_box .tot{display:flex;justify-content:space-between;align-items:center;background:#12263F;color:#fff;border-radius:12px;padding:10px 14px;margin:8px 0;font-size:16px}#cot_box .tot b{font-size:20px}'
       + '#cot_box .cz{width:100%;background:#FF7A18;color:#fff;border:0;border-radius:12px;padding:12px;font:800 16px system-ui;cursor:pointer}'
       + '.cot-adm .it{border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin:8px 0}.cot-adm .pill{display:inline-block;border-radius:999px;padding:1px 8px;font:700 11px system-ui;margin-left:6px}.cot-pe{background:#fef3c7;color:#92400e}.cot-re{background:#dcfce7;color:#166534}.cot-ce{background:#e2e8f0;color:#334155}.cot-rx{background:#fee2e2;color:#b91c1c}'
-      + '.cot-rel{border-top:1px solid #e2e8f0;margin-top:10px;padding-top:8px}';
+      + '.cot-rel{border-top:1px solid #e2e8f0;margin-top:10px;padding-top:8px}'
+      + '#dest_sec .dest-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}'
+      + '.dest-c{border:1px solid #e8edf3;border-radius:14px;overflow:hidden;background:#fff;display:flex;flex-direction:column}'
+      + '.dest-img{height:110px;background:#f1f5f9 center/cover no-repeat}'
+      + '.dest-b{padding:8px;display:flex;flex-direction:column;gap:2px;flex:1}'
+      + '.dest-n{font-weight:700;font-size:14px;line-height:1.15;max-height:2.3em;overflow:hidden}'
+      + '.dest-t{font-size:12px}.dest-row{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:6px}'
+      + '.dest-add{background:#FF7A18;color:#fff;border:0;border-radius:9px;padding:6px 10px;font:700 13px system-ui;cursor:pointer}';
     document.head.appendChild(s);
   }
   css();
@@ -125,7 +132,7 @@
   // ===================== DUEÑO: elegir complementos en el editor =====================
   if (typeof form === 'function') {
     var _form = form;
-    form = function (t, i) { var r = _form.apply(this, arguments); if (t === 'Productos') setTimeout(function () { try { picker(i); } catch (x) { } }, 40); return r; };
+    form = function (t, i) { var r = _form.apply(this, arguments); if (t === 'Productos') setTimeout(function () { try { destBox(i); } catch (x) { } try { picker(i); } catch (x) { } }, 40); return r; };
   }
   function picker(i) {
     var m = document.querySelector('#layer .modal'); if (!m || m.querySelector('#cot_rel')) return;
@@ -173,6 +180,67 @@
       var rels = Object.keys(selm).map(function (id) { return { id: id, et: selm[id].et || '', ev: Number(selm[id].ev) || 0 }; });
       api('cotizRelGuardar', S.token, pid, rels).then(function (r) { aviso('✅ ' + r.n + ' complemento(s) guardados'); RELCACHE[pid] = rels; }).catch(function (x) { aviso(x.message, 1); }).then(function () { b.disabled = false; b.textContent = '💾 Guardar complementos'; });
     };
+  }
+
+  // ===================== DUEÑO: ⭐ destacar productos en la página principal =====================
+  function destBox(i) {
+    var m = document.querySelector('#layer .modal'); if (!m || m.querySelector('#cot_dest')) return;
+    var box = document.createElement('div'); box.id = 'cot_dest'; box.className = 'cot-rel';
+    var r = (i != null && window.__d && window.__d.rows[i]) ? window.__d.rows[i] : null;
+    if (!r || !r.ID) { box.innerHTML = '<h3 style="margin:10px 0 4px">⭐ Página principal</h3><p class="mut" style="margin:0">Guardá el producto primero. Después abrilo de nuevo para destacarlo en la página principal.</p>'; m.insertBefore(box, m.firstChild.nextSibling || null); return; }
+    box.innerHTML = '<h3 style="margin:10px 0 4px">⭐ Página principal</h3>' +
+      '<label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="cot_destck"><span>Mostrar este producto en la <b>página principal</b></span></label>' +
+      '<p class="mut" id="cot_destst" style="margin:4px 0 0">Cargando…</p>';
+    m.insertBefore(box, m.firstChild.nextSibling || null);
+    var ck = box.querySelector('#cot_destck'), st = box.querySelector('#cot_destst');
+    function pintar(d) { var on = (d.ids || []).indexOf(r.ID) >= 0; ck.checked = on; st.textContent = 'Usás ' + d.n + ' de ' + d.max + ' lugares en la página principal.' + (!on && d.n >= d.max ? ' (completo — sacá uno para destacar este)' : ''); }
+    api('destMios', S.token).then(pintar).catch(function () { st.textContent = ''; });
+    ck.onchange = function () {
+      var on = ck.checked; ck.disabled = true;
+      api('destToggle', S.token, { id: r.ID, nombre: r.Nombre, precio: r.PrecioUnidad, img: r.Imagen, tipo: r.Tipo, on: on })
+        .then(function (d) { pintar(d); aviso(on ? '⭐ Agregado a la página principal' : 'Quitado de la página principal'); DESTCACHE = null; })
+        .catch(function (x) { ck.checked = !on; aviso(x.message, 1); })
+        .then(function () { ck.disabled = false; });
+    };
+  }
+
+  // ===================== PORTADA: sección ⭐ Destacados (todas las tiendas) =====================
+  var DESTCACHE = null, DESTT = 0;
+  function money2(n) { return money(n); }
+  async function destSeccion() {
+    try {
+      var host = document.getElementById('por_sec'); if (!host || !host.parentNode) return;
+      var data = DESTCACHE;
+      if (!data || Date.now() - DESTT > 120000) { try { data = await api('destPortada'); } catch (x) { data = []; } DESTCACHE = data || []; DESTT = Date.now(); data = DESTCACHE; }
+      var ex = document.getElementById('dest_sec');
+      if (!data || !data.length) { if (ex) ex.remove(); return; }
+      if (!ex) { ex = document.createElement('section'); ex.id = 'dest_sec'; ex.style.margin = '14px 0'; host.parentNode.insertBefore(ex, host); }
+      var cards = '';
+      data.forEach(function (g) {
+        g.productos.forEach(function (p) {
+          cards += '<div class="dest-c">' + (p.img ? '<div class="dest-img" style="background-image:url(\'' + e(imgU(p.img)) + '\')"></div>' : '<div class="dest-img"></div>') +
+            '<div class="dest-b"><div class="dest-n">' + e(p.nombre) + '</div><div class="dest-t mut">' + e(g.tienda || '') + '</div><div class="dest-row"><b>' + money(p.precio) + '</b>' +
+            '<button class="dest-add" data-cod="' + e(g.codigo) + '" data-pr="' + (g.principal ? 1 : 0) + '" data-id="' + e(p.id) + '">Agregar</button></div></div></div>';
+        });
+      });
+      ex.innerHTML = '<h2 style="margin:0 0 8px;color:var(--navy,#12263F)">⭐ Destacados</h2><div class="dest-grid">' + cards + '</div>';
+      ex.querySelectorAll('.dest-add').forEach(function (b) {
+        b.onclick = function () { destAgregar(b.getAttribute('data-cod'), b.getAttribute('data-pr') === '1', b.getAttribute('data-id'), b); };
+      });
+    } catch (x) { }
+  }
+  async function destAgregar(codigo, principal, pid, btn) {
+    try {
+      if (btn) { btn.disabled = true; btn.textContent = '…'; }
+      if (principal || S.tc === codigo) {
+        if (typeof addCart === 'function') { addCart(pid); return; }
+      }
+      if (typeof dirIr === 'function') { await dirIr(codigo); setTimeout(function () { try { if (typeof addCart === 'function') addCart(pid); } catch (x) { } }, 250); }
+    } catch (x) { aviso('No se pudo agregar', 1); if (btn) { btn.disabled = false; btn.textContent = 'Agregar'; } }
+  }
+  if (typeof window.pintarHome === 'function') {
+    var _ph = window.pintarHome;
+    window.pintarHome = function () { var r = _ph.apply(this, arguments); setTimeout(function () { try { destSeccion(); } catch (x) { } }, 30); return r; };
   }
 
   // ===================== DUEÑO/VENDEDOR: pestaña Cotizaciones =====================
