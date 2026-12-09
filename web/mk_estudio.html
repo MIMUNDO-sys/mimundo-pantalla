@@ -5682,7 +5682,12 @@
       + '.dest-b{padding:8px;display:flex;flex-direction:column;gap:2px;flex:1}'
       + '.dest-n{font-weight:700;font-size:14px;line-height:1.15;max-height:2.3em;overflow:hidden}'
       + '.dest-t{font-size:12px}.dest-row{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:6px}'
-      + '.dest-add{background:#FF7A18;color:#fff;border:0;border-radius:9px;padding:6px 10px;font:700 13px system-ui;cursor:pointer}';
+      + '.dest-add{background:#FF7A18;color:#fff;border:0;border-radius:9px;padding:6px 10px;font:700 13px system-ui;cursor:pointer}'
+      + '#dir_box.dir-compact h2{font-size:19px;margin-bottom:6px}'
+      + '#dir_box.dir-compact img{width:40px!important;height:40px!important}'
+      + '#dir_box.dir-compact [class*=card]{padding:8px 10px!important;border-radius:12px!important}'
+      + '#dir_box.dir-compact [class*=grid],#dir_box.dir-compact [class*=row]{gap:8px!important}'
+      + '#dir_box.dir-compact button,#dir_box.dir-compact a{font-size:13px!important}';
     document.head.appendChild(s);
   }
   css();
@@ -5894,10 +5899,30 @@
       if (typeof dirIr === 'function') { await dirIr(codigo); setTimeout(function () { try { if (typeof addCart === 'function') addCart(pid); } catch (x) { } }, 250); }
     } catch (x) { aviso('No se pudo agregar', 1); if (btn) { btn.disabled = false; btn.textContent = 'Agregar'; } }
   }
-  // la portada se re-dibuja sola; insertamos la sección cuando aparece #por_sec
-  function destTry() { try { if (document.getElementById('por_sec') && !document.getElementById('dest_sec')) destSeccion(); } catch (x) { } }
-  try { var _mo = new MutationObserver(function () { destTry(); }); _mo.observe(document.documentElement, { childList: true, subtree: true }); } catch (x) { }
-  setInterval(destTry, 3000); setTimeout(destTry, 400);
+  // ===================== PORTADA: orden de las secciones =====================
+  // Orden pedido: buscador, novedades, destacados, mapa, clasificados, aliados, tiendas (listado)
+  var ORDEN = ['bus_w', 'nv_sec', 'dest_sec', 'mp_sec', 'cl_sec', 'al_sec', 'dir_box'];
+  function ordenarPortada() {
+    var app = document.getElementById('app'); if (!app) return;
+    if (!document.getElementById('dir_box')) return; // solo la portada principal
+    // ocultar la sección vacía "Productos y servicios de las tiendas" (ya la cubren los Destacados)
+    var por = document.getElementById('por_sec'); if (por && por.style.display !== 'none') por.style.display = 'none';
+    var tc = document.getElementById('tc_bar');
+    // ¿ya está en orden?
+    var kids = [].slice.call(app.children).map(function (x) { return x.id; });
+    var pos = ORDEN.map(function (id) { return kids.indexOf(id); }).filter(function (x) { return x >= 0; });
+    var ok = pos.every(function (v, i) { return i === 0 || v > pos[i - 1]; });
+    var tcOk = !tc || tc.parentNode !== app || kids.indexOf('tc_bar') > kids.indexOf('dir_box');
+    var dir = document.getElementById('dir_box'); if (dir) dir.classList.add('dir-compact');
+    if (ok && tcOk) return;
+    var anchor = null;
+    ORDEN.forEach(function (id) { var el = document.getElementById(id); if (!el) return; if (anchor === null) { if (app.firstChild !== el) app.insertBefore(el, app.firstChild); } else if (anchor.nextSibling !== el) app.insertBefore(el, anchor.nextSibling); anchor = el; });
+    if (tc && tc.parentNode === app && app.lastChild !== tc) app.appendChild(tc); // calificación/opiniones al final
+  }
+  // la portada se re-dibuja sola; insertamos la sección y reordenamos cuando aparece
+  function portadaFix() { try { if (!document.getElementById('por_sec') && !document.getElementById('dir_box')) return; if (!document.getElementById('dest_sec')) destSeccion(); ordenarPortada(); } catch (x) { } }
+  try { var _mo = new MutationObserver(function () { portadaFix(); }); _mo.observe(document.documentElement, { childList: true, subtree: true }); } catch (x) { }
+  setInterval(portadaFix, 3000); setTimeout(portadaFix, 400);
 
   // ===================== DUEÑO/VENDEDOR: pestaña Cotizaciones =====================
   var TCOT = '📋 Cotizaciones', FILT = 'pendiente';
