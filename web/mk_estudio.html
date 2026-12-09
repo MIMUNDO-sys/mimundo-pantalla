@@ -5703,6 +5703,37 @@
     };
   }
 
+  // ===================== CLIENTE: complementos al agregar al carrito =====================
+  // Al agregar un producto que tiene complementos, ofrecer sumarlos al carrito (incluir o no cada uno).
+  var _crossOn = false;
+  if (typeof addCart === 'function') {
+    var _addCart = addCart;
+    addCart = function (id) {
+      var r = _addCart.apply(this, arguments);
+      if (!_crossOn) { try { crossSell(id); } catch (e) { } }
+      return r;
+    };
+  }
+  function crossSell(id) {
+    var p = cat().find(function (x) { return x.ID == id; }); if (!p) return;
+    function abrir(rels) {
+      var comps = (rels || []).map(function (r) { var rid = (r && typeof r === 'object') ? r.id : r; return cat().find(function (x) { return x.ID == rid; }); }).filter(Boolean);
+      if (!comps.length) return;
+      var m = modal('<h2 style="margin:0 0 4px">🧩 ¿Sumás complementos?</h2><p class="mut" style="margin:0 0 8px">Agregaste <b>' + e(p.Nombre) + '</b>. Podés sumar también estos productos que se ofrecen con él:</p>' +
+        '<div style="max-height:320px;overflow:auto">' + comps.map(function (c) {
+          return '<label style="display:flex;gap:8px;align-items:center;border:1px solid #e8edf3;border-radius:10px;padding:8px;margin:6px 0;cursor:pointer"><input type="checkbox" data-cx="' + e(c.ID) + '">' + (c.Imagen ? '<img src="' + e(imgU(c.Imagen)) + '" style="width:44px;height:44px;border-radius:8px;object-fit:cover">' : '') + '<span style="flex:1"><b>' + e(c.Nombre) + '</b></span><b>' + money(precio(c)) + '</b></label>';
+        }).join('') + '</div>' +
+        '<div class="row" style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="cx_ok">Agregar seleccionados</button><button class="btn ghost" onclick="closeM()">No, gracias</button></div>');
+      m.querySelector('#cx_ok').onclick = function () {
+        var ids = []; m.querySelectorAll('[data-cx]:checked').forEach(function (c) { ids.push(c.getAttribute('data-cx')); });
+        _crossOn = true; ids.forEach(function (cid) { try { _addCart(cid); } catch (e) { } }); _crossOn = false;
+        try { closeM(); } catch (e) { } if (ids.length) aviso(ids.length + ' complemento(s) agregados al carrito ✔');
+      };
+    }
+    if (RELCACHE[id] !== undefined) abrir(RELCACHE[id]);
+    else api('cotizRel', id).then(function (rels) { RELCACHE[id] = rels || []; abrir(RELCACHE[id]); }).catch(function () { });
+  }
+
   // ===================== CLIENTE: configurador en la ficha =====================
   if (typeof detalle === 'function') {
     var _det = detalle;
