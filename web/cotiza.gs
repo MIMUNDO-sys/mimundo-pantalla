@@ -3,26 +3,41 @@
    El dueño relaciona complementos (del catálogo) a un producto. El cliente arma su combo,
    ve el total estimado y pide presupuesto (incluye pedidos especiales con medidas). */
 function cotTablas_() {
-  const c = CacheService.getScriptCache(); if (c.get('COT_T1')) return;
+  const c = CacheService.getScriptCache(); if (c.get('COT_T2')) return;
   dbLote_([
     { query: "CREATE TABLE IF NOT EXISTS prod_rel (tienda_id TEXT, producto_id TEXT, rel_id TEXT, orden INT DEFAULT 0, PRIMARY KEY (tienda_id, producto_id, rel_id))" },
+    { query: "ALTER TABLE prod_rel ADD COLUMN IF NOT EXISTS extra_tipo TEXT" },
+    { query: "ALTER TABLE prod_rel ADD COLUMN IF NOT EXISTS extra_val NUMERIC" },
     { query: "CREATE TABLE IF NOT EXISTS cotizaciones (id TEXT PRIMARY KEY, tienda_id TEXT, producto_id TEXT, producto TEXT, cliente_id TEXT, cliente TEXT, contacto TEXT, items TEXT, especial TEXT, estimado NUMERIC, estado TEXT DEFAULT 'pendiente', precio NUMERIC, respuesta TEXT, ts TIMESTAMPTZ DEFAULT now(), resp_ts TIMESTAMPTZ)" },
     { query: "CREATE INDEX IF NOT EXISTS cot_t ON cotizaciones (tienda_id, ts DESC)" },
     { query: "CREATE INDEX IF NOT EXISTS cot_c ON cotizaciones (cliente_id, ts DESC)" }
   ]);
-  c.put('COT_T1', '1', 21600);
+  c.put('COT_T2', '1', 21600);
 }
-// PÚBLICO: IDs de los complementos de un producto (en la tienda actual)
+// normaliza el recargo: tipo 'monto' | 'pct' | '' , valor >= 0
+function cotExtra_(et, ev) {
+  et = (et === 'monto' || et === 'pct') ? et : '';
+  ev = Math.max(0, cotNum_(ev)); if (!et) ev = 0;
+  if (et === 'pct') ev = Math.min(ev, 1000); // tope de cordura 1000%
+  return { et: et, ev: ev };
+}
+// PÚBLICO: complementos de un producto con su recargo -> [{id, et, ev}]
 function cotizRel(productoId) {
   cotTablas_();
-  return dbSql_('SELECT rel_id FROM prod_rel WHERE tienda_id = $1 AND producto_id = $2 ORDER BY orden, rel_id', [vpTid_(), String(productoId || '')]).map(function (r) { return r.rel_id; });
+  return dbSql_('SELECT rel_id, extra_tipo, extra_val FROM prod_rel WHERE tienda_id = $1 AND producto_id = $2 ORDER BY orden, rel_id', [vpTid_(), String(productoId || '')])
+    .map(function (r) { return { id: r.rel_id, et: r.extra_tipo || '', ev: Number(r.extra_val) || 0 }; });
 }
-function cotizRelGuardar(tok, productoId, ids) {
+function cotizRelGuardar(tok, productoId, rels) {
   const u = sesion_(tok); if (!u || u.Rol !== 'admin') fail_('Solo el dueño de la tienda.'); cotTablas_();
   const pid = String(productoId || ''); if (!pid) fail_('Falta el producto.');
-  const list = (Array.isArray(ids) ? ids : []).map(String).filter(function (x) { return x && x !== pid; }).slice(0, 40);
+  // admite ['id', ...] (sin recargo) o [{id, et, ev}, ...]
+  const list = (Array.isArray(rels) ? rels : []).map(function (x) {
+    const o = (x && typeof x === 'object') ? x : { id: x };
+    const ex = cotExtra_(o.et, o.ev);
+    return { id: String(o.id || ''), et: ex.et, ev: ex.ev };
+  }).filter(function (x) { return x.id && x.id !== pid; }).slice(0, 40);
   dbSql_('DELETE FROM prod_rel WHERE tienda_id = $1 AND producto_id = $2', [vpTid_(), pid]);
-  list.forEach(function (rid, i) { try { dbSql_('INSERT INTO prod_rel (tienda_id, producto_id, rel_id, orden) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [vpTid_(), pid, rid, i]); } catch (e) { } });
+  list.forEach(function (r, i) { try { dbSql_('INSERT INTO prod_rel (tienda_id, producto_id, rel_id, orden, extra_tipo, extra_val) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [vpTid_(), pid, r.id, i, r.et, r.ev]); } catch (e) { } });
   try { CacheService.getScriptCache().remove('COT_REL_' + vpTid_() + '_' + pid); } catch (e) { }
   return { ok: 1, n: list.length };
 }

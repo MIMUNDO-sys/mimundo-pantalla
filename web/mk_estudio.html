@@ -5688,9 +5688,13 @@
   async function configurador(id) {
     var p = cat().find(function (x) { return x.ID == id; }); if (!p) return;
     var m = document.querySelector('#layer .modal'); if (!m || m.querySelector('#cot_box')) return;
-    var ids = RELCACHE[id];
-    if (ids === undefined) { try { ids = await api('cotizRel', id); } catch (x) { ids = []; } RELCACHE[id] = ids || []; ids = RELCACHE[id]; }
-    var comps = (ids || []).map(function (rid) { return cat().find(function (x) { return x.ID == rid; }); }).filter(Boolean);
+    var rels = RELCACHE[id];
+    if (rels === undefined) { try { rels = await api('cotizRel', id); } catch (x) { rels = []; } RELCACHE[id] = rels || []; rels = RELCACHE[id]; }
+    var comps = (rels || []).map(function (r) {
+      var rid = (r && typeof r === 'object') ? r.id : r;
+      var prod = cat().find(function (x) { return x.ID == rid; }); if (!prod) return null;
+      var c = Object.assign({}, prod); c._et = (r && r.et) || ''; c._ev = (r && Number(r.ev)) || 0; return c;
+    }).filter(Boolean);
     if (!comps.length) return;
     var box = document.createElement('div'); box.id = 'cot_box'; box.innerHTML = render(p, comps);
     var filas = [].filter.call(m.children, function (c) { return c.classList && c.classList.contains('row'); });
@@ -5698,13 +5702,25 @@
     wire(box, p, comps);
   }
   function precio(x) { return Number(x.PrecioUnidad) || 0; }
+  function efPrecio(c) {
+    var base = precio(c), ev = Number(c._ev) || 0;
+    if (c._et === 'monto') return Math.max(0, base + ev);
+    if (c._et === 'pct') return Math.max(0, Math.round(base * (1 + ev / 100)));
+    return base;
+  }
+  function extraTxt(c) {
+    if (c._et === 'monto' && c._ev) return 'incluye +' + money(c._ev);
+    if (c._et === 'pct' && c._ev) return 'incluye +' + c._ev + '%';
+    return '';
+  }
   function render(p, comps) {
     return '<h3>🧩 Armá tu equipo</h3><p class="mut" style="margin:0 0 6px">Sumá lo que quieras y pedí presupuesto. Los precios son de referencia.</p>' +
       '<div class="it base"><div class="nm"><b>' + e(p.Nombre) + '</b><br><small>Producto base</small></div><div class="pr">' + money(precio(p)) + '</div></div>' +
       comps.map(function (c) {
+        var ex = extraTxt(c);
         return '<div class="it"><input type="checkbox" data-c="' + e(c.ID) + '">' + (c.Imagen ? '<img src="' + e(imgU(c.Imagen)) + '" loading="lazy">' : '') +
-          '<div class="nm"><b>' + e(c.Nombre) + '</b>' + (c.Categoria ? '<br><small>' + e(c.Categoria) + '</small>' : '') + '</div>' +
-          '<input type="number" min="1" value="1" data-q="' + e(c.ID) + '" style="display:none"><div class="pr">' + money(precio(c)) + '</div></div>';
+          '<div class="nm"><b>' + e(c.Nombre) + '</b>' + (c.Categoria ? '<br><small>' + e(c.Categoria) + '</small>' : '') + (ex ? '<br><small style="color:#b45309">' + ex + '</small>' : '') + '</div>' +
+          '<input type="number" min="1" value="1" data-q="' + e(c.ID) + '" style="display:none"><div class="pr">' + money(efPrecio(c)) + '</div></div>';
       }).join('') +
       '<div class="tot"><span>Total estimado</span><b data-tot>' + money(precio(p)) + '</b></div>' +
       '<button type="button" class="cz" data-cz>📋 Pedir presupuesto / Cotizame</button>' +
@@ -5715,7 +5731,7 @@
     comps.forEach(function (c) {
       var ck = box.querySelector('[data-c="' + cssEsc(c.ID) + '"]'); if (!ck || !ck.checked) return;
       var q = box.querySelector('[data-q="' + cssEsc(c.ID) + '"]'); var cant = Math.max(1, parseInt(q && q.value, 10) || 1);
-      out.push({ id: c.ID, nombre: c.Nombre, precio: precio(c), cant: cant });
+      out.push({ id: c.ID, nombre: c.Nombre, precio: efPrecio(c), cant: cant });
     });
     return out;
   }
@@ -5772,20 +5788,47 @@
     var box = document.createElement('div'); box.id = 'cot_rel'; box.className = 'cot-rel';
     var pid = (i != null && window.__d && window.__d.rows[i]) ? window.__d.rows[i].ID : '';
     if (!pid) { box.innerHTML = '<h3 style="margin:10px 0 4px">🧩 Complementos</h3><p class="mut" style="margin:0">Guardá el producto primero. Después abrilo de nuevo para elegir los complementos que se ofrecen con él.</p>'; m.appendChild(box); return; }
-    box.innerHTML = '<h3 style="margin:10px 0 4px">🧩 Complementos</h3><p class="mut" style="margin:0 0 6px">Elegí productos del catálogo que se ofrecen junto a este. El cliente arma su combo y pide presupuesto.</p>' +
-      '<input id="cot_q" placeholder="🔎 Buscar producto" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #cbd5e1;border-radius:9px"><div id="cot_rl" style="max-height:280px;overflow:auto;margin:6px 0"><p class="mut">Cargando…</p></div><button class="btn" id="cot_rg" type="button">💾 Guardar complementos</button>';
+    box.innerHTML = '<h3 style="margin:10px 0 4px">🧩 Complementos</h3><p class="mut" style="margin:0 0 6px">Elegí productos del catálogo que se ofrecen junto a este. Podés sumarle un <b>recargo</b> por complemento ($ fijo o %), por ejemplo por instalación o adaptación. El cliente arma su combo y pide presupuesto.</p>' +
+      '<input id="cot_q" placeholder="🔎 Buscar producto" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #cbd5e1;border-radius:9px"><div id="cot_rl" style="max-height:300px;overflow:auto;margin:6px 0"><p class="mut">Cargando…</p></div><button class="btn" id="cot_rg" type="button">💾 Guardar complementos</button>';
     m.appendChild(box);
     var rows = (window.__d && window.__d.rows) || [], selm = {};
-    api('cotizRel', pid).then(function (ids) { (ids || []).forEach(function (x) { selm[x] = 1; }); lista(); }).catch(lista);
+    api('cotizRel', pid).then(function (rels) { (rels || []).forEach(function (x) { var id = (x && typeof x === 'object') ? x.id : x; selm[id] = { et: (x && x.et) || '', ev: (x && Number(x.ev)) || 0 }; }); lista(); }).catch(lista);
     function lista() {
       var q = (document.getElementById('cot_q').value || '').toLowerCase(), cont = document.getElementById('cot_rl');
       cont.innerHTML = rows.filter(function (r) { return r.ID && r.ID !== pid && (!q || String(r.Nombre || '').toLowerCase().indexOf(q) >= 0); }).slice(0, 300).map(function (r) {
-        return '<label style="display:flex;gap:8px;align-items:center;padding:5px 2px;border-bottom:1px solid #f1f5f9"><input type="checkbox" data-id="' + e(r.ID) + '"' + (selm[r.ID] ? ' checked' : '') + '>' + (r.Imagen ? '<img src="' + e(imgU(r.Imagen)) + '" style="width:36px;height:36px;border-radius:6px;object-fit:cover">' : '') + '<span style="flex:1">' + e(r.Nombre) + '</span><b>' + money(r.PrecioUnidad) + '</b></label>';
+        var s = selm[r.ID], on = !!s, et = s ? s.et : '', ev = s ? s.ev : 0;
+        return '<div style="border-bottom:1px solid #f1f5f9;padding:5px 2px">' +
+          '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-id="' + e(r.ID) + '"' + (on ? ' checked' : '') + '>' + (r.Imagen ? '<img src="' + e(imgU(r.Imagen)) + '" style="width:36px;height:36px;border-radius:6px;object-fit:cover">' : '') + '<span style="flex:1">' + e(r.Nombre) + '</span><b>' + money(r.PrecioUnidad) + '</b></label>' +
+          '<div data-ex="' + e(r.ID) + '" style="display:' + (on ? 'flex' : 'none') + ';gap:6px;align-items:center;margin:4px 0 2px 26px"><small class="mut">Recargo:</small>' +
+          '<select data-et="' + e(r.ID) + '" style="padding:4px;border:1px solid #cbd5e1;border-radius:6px"><option value=""' + (et === '' ? ' selected' : '') + '>sin recargo</option><option value="monto"' + (et === 'monto' ? ' selected' : '') + '>$ fijo</option><option value="pct"' + (et === 'pct' ? ' selected' : '') + '>%</option></select>' +
+          '<input type="number" min="0" data-ev="' + e(r.ID) + '" value="' + (ev || '') + '" placeholder="0" style="width:90px;padding:4px;border:1px solid #cbd5e1;border-radius:6px;display:' + (et ? '' : 'none') + '"></div>' +
+          '</div>';
       }).join('') || '<p class="mut">No hay más productos cargados.</p>';
-      cont.querySelectorAll('[data-id]').forEach(function (c) { c.onchange = function () { var id = c.getAttribute('data-id'); if (c.checked) selm[id] = 1; else delete selm[id]; }; });
+      cont.querySelectorAll('[data-id]').forEach(function (c) {
+        c.onchange = function () {
+          var id = c.getAttribute('data-id');
+          if (c.checked) { if (!selm[id]) selm[id] = { et: '', ev: 0 }; } else { delete selm[id]; }
+          var ex = cont.querySelector('[data-ex="' + cssEsc(id) + '"]'); if (ex) ex.style.display = c.checked ? 'flex' : 'none';
+        };
+      });
+      cont.querySelectorAll('[data-et]').forEach(function (s2) {
+        s2.onchange = function () {
+          var id = s2.getAttribute('data-et'); if (!selm[id]) selm[id] = { et: '', ev: 0 };
+          selm[id].et = s2.value;
+          var ev2 = cont.querySelector('[data-ev="' + cssEsc(id) + '"]'); if (ev2) ev2.style.display = s2.value ? '' : 'none';
+          var ck = cont.querySelector('[data-id="' + cssEsc(id) + '"]'); if (s2.value && ck && !ck.checked) { ck.checked = true; var ex = cont.querySelector('[data-ex="' + cssEsc(id) + '"]'); if (ex) ex.style.display = 'flex'; }
+        };
+      });
+      cont.querySelectorAll('[data-ev]').forEach(function (n2) {
+        n2.oninput = function () { var id = n2.getAttribute('data-ev'); if (!selm[id]) selm[id] = { et: '', ev: 0 }; selm[id].ev = Math.max(0, Number(n2.value) || 0); };
+      });
     }
     document.getElementById('cot_q').oninput = lista;
-    document.getElementById('cot_rg').onclick = function () { var b = this; b.disabled = true; b.textContent = 'Guardando…'; api('cotizRelGuardar', S.token, pid, Object.keys(selm)).then(function (r) { aviso('✅ ' + r.n + ' complemento(s) guardados'); RELCACHE[pid] = Object.keys(selm); }).catch(function (x) { aviso(x.message, 1); }).then(function () { b.disabled = false; b.textContent = '💾 Guardar complementos'; }); };
+    document.getElementById('cot_rg').onclick = function () {
+      var b = this; b.disabled = true; b.textContent = 'Guardando…';
+      var rels = Object.keys(selm).map(function (id) { return { id: id, et: selm[id].et || '', ev: Number(selm[id].ev) || 0 }; });
+      api('cotizRelGuardar', S.token, pid, rels).then(function (r) { aviso('✅ ' + r.n + ' complemento(s) guardados'); RELCACHE[pid] = rels; }).catch(function (x) { aviso(x.message, 1); }).then(function () { b.disabled = false; b.textContent = '💾 Guardar complementos'; });
+    };
   }
 
   // ===================== DUEÑO/VENDEDOR: pestaña Cotizaciones =====================
