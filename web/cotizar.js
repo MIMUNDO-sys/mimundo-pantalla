@@ -1,0 +1,179 @@
+/* =====================================================================
+   🧩 PRODUCTO CONFIGURABLE + 📋 COTIZACIONES
+   - Dueño: en el editor de Productos elige "complementos" (del catálogo).
+   - Cliente: en la ficha arma su combo, ve el total y pide presupuesto (+ pedido especial).
+   - Dueño/vendedor: pestaña "📋 Cotizaciones" para responder con precio.
+   ===================================================================== */
+(function () {
+  if (window.__mmCotiza) return; window.__mmCotiza = 1;
+  function e(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function money(n) { try { return (typeof $$ === 'function') ? $$(n) : ('$' + Number(n || 0).toLocaleString('es-AR')); } catch (x) { return '$' + Number(n || 0).toLocaleString('es-AR'); } }
+  function imgU(u) { try { return (typeof img === 'function') ? img(u) : u; } catch (x) { return u || ''; } }
+  function aviso(m, x) { try { toast(m, x); } catch (y) { alert(m); } }
+  function cat() { try { return (S.tienda && S.tienda.productos) || []; } catch (x) { return []; } }
+  var RELCACHE = {};
+  function css() {
+    if (document.getElementById('cot_css')) return; var s = document.createElement('style'); s.id = 'cot_css';
+    s.textContent = '#cot_box{margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px}#cot_box h3{margin:0 0 6px}'
+      + '#cot_box .it{display:flex;gap:10px;align-items:center;border:1px solid #e8edf3;border-radius:12px;padding:8px;margin:6px 0}#cot_box .it.base{background:#f0fdf4;border-color:#bbf7d0}#cot_box .it img{width:52px;height:52px;border-radius:8px;object-fit:cover;flex:none}#cot_box .it .nm{flex:1;min-width:0}#cot_box .it .nm small{color:#64748b}#cot_box .it .pr{font-weight:800;white-space:nowrap}#cot_box .it input[type=number]{width:52px;padding:4px;border:1px solid #cbd5e1;border-radius:7px}'
+      + '#cot_box .tot{display:flex;justify-content:space-between;align-items:center;background:#12263F;color:#fff;border-radius:12px;padding:10px 14px;margin:8px 0;font-size:16px}#cot_box .tot b{font-size:20px}'
+      + '#cot_box .cz{width:100%;background:#FF7A18;color:#fff;border:0;border-radius:12px;padding:12px;font:800 16px system-ui;cursor:pointer}'
+      + '.cot-adm .it{border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin:8px 0}.cot-adm .pill{display:inline-block;border-radius:999px;padding:1px 8px;font:700 11px system-ui;margin-left:6px}.cot-pe{background:#fef3c7;color:#92400e}.cot-re{background:#dcfce7;color:#166534}.cot-ce{background:#e2e8f0;color:#334155}.cot-rx{background:#fee2e2;color:#b91c1c}'
+      + '.cot-rel{border-top:1px solid #e2e8f0;margin-top:10px;padding-top:8px}';
+    document.head.appendChild(s);
+  }
+  css();
+
+  // ===================== CLIENTE: configurador en la ficha =====================
+  if (typeof detalle === 'function') {
+    var _det = detalle;
+    detalle = async function (id) { await _det.apply(this, arguments); try { await configurador(id); } catch (x) { } };
+  }
+  async function configurador(id) {
+    var p = cat().find(function (x) { return x.ID == id; }); if (!p) return;
+    var m = document.querySelector('#layer .modal'); if (!m || m.querySelector('#cot_box')) return;
+    var ids = RELCACHE[id];
+    if (ids === undefined) { try { ids = await api('cotizRel', id); } catch (x) { ids = []; } RELCACHE[id] = ids || []; ids = RELCACHE[id]; }
+    var comps = (ids || []).map(function (rid) { return cat().find(function (x) { return x.ID == rid; }); }).filter(Boolean);
+    if (!comps.length) return;
+    var box = document.createElement('div'); box.id = 'cot_box'; box.innerHTML = render(p, comps);
+    var filas = [].filter.call(m.children, function (c) { return c.classList && c.classList.contains('row'); });
+    var acciones = filas[filas.length - 1]; m.insertBefore(box, acciones || null);
+    wire(box, p, comps);
+  }
+  function precio(x) { return Number(x.PrecioUnidad) || 0; }
+  function render(p, comps) {
+    return '<h3>🧩 Armá tu equipo</h3><p class="mut" style="margin:0 0 6px">Sumá lo que quieras y pedí presupuesto. Los precios son de referencia.</p>' +
+      '<div class="it base"><div class="nm"><b>' + e(p.Nombre) + '</b><br><small>Producto base</small></div><div class="pr">' + money(precio(p)) + '</div></div>' +
+      comps.map(function (c) {
+        return '<div class="it"><input type="checkbox" data-c="' + e(c.ID) + '">' + (c.Imagen ? '<img src="' + e(imgU(c.Imagen)) + '" loading="lazy">' : '') +
+          '<div class="nm"><b>' + e(c.Nombre) + '</b>' + (c.Categoria ? '<br><small>' + e(c.Categoria) + '</small>' : '') + '</div>' +
+          '<input type="number" min="1" value="1" data-q="' + e(c.ID) + '" style="display:none"><div class="pr">' + money(precio(c)) + '</div></div>';
+      }).join('') +
+      '<div class="tot"><span>Total estimado</span><b data-tot>' + money(precio(p)) + '</b></div>' +
+      '<button type="button" class="cz" data-cz>📋 Pedir presupuesto / Cotizame</button>' +
+      (S.user ? '<div style="text-align:center;margin-top:8px"><button type="button" class="btn ghost sm" data-mias>📋 Mis presupuestos</button></div>' : '');
+  }
+  function sel(box, p, comps) {
+    var out = [{ id: p.ID, nombre: p.Nombre, precio: precio(p), cant: 1, base: 1 }];
+    comps.forEach(function (c) {
+      var ck = box.querySelector('[data-c="' + cssEsc(c.ID) + '"]'); if (!ck || !ck.checked) return;
+      var q = box.querySelector('[data-q="' + cssEsc(c.ID) + '"]'); var cant = Math.max(1, parseInt(q && q.value, 10) || 1);
+      out.push({ id: c.ID, nombre: c.Nombre, precio: precio(c), cant: cant });
+    });
+    return out;
+  }
+  function cssEsc(s) { return String(s).replace(/"/g, '\\"'); }
+  function wire(box, p, comps) {
+    function recalc() {
+      var items = sel(box, p, comps), t = items.reduce(function (a, x) { return a + x.precio * x.cant; }, 0);
+      box.querySelector('[data-tot]').textContent = money(t);
+    }
+    box.querySelectorAll('[data-c]').forEach(function (ck) { ck.onchange = function () { var q = box.querySelector('[data-q="' + cssEsc(ck.getAttribute('data-c')) + '"]'); if (q) q.style.display = ck.checked ? '' : 'none'; recalc(); }; });
+    box.querySelectorAll('[data-q]').forEach(function (q) { q.oninput = recalc; });
+    box.querySelector('[data-cz]').onclick = function () { cotizar(p, sel(box, p, comps)); };
+    var mb = box.querySelector('[data-mias]'); if (mb) mb.onclick = misCotiz;
+  }
+  function cotizar(p, items) {
+    var logueado = !!(S.user);
+    var filas = items.map(function (x) { return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + (x.base ? '🏠 ' : '➕ ') + e(x.nombre) + (x.cant > 1 ? ' ×' + x.cant : '') + '</span><b>' + money(x.precio * x.cant) + '</b></div>'; }).join('');
+    var tot = items.reduce(function (a, x) { return a + x.precio * x.cant; }, 0);
+    var m = modal('<h2 style="margin:0 0 6px">📋 Pedir presupuesto</h2><p class="mut" style="margin:0 0 8px">Te contestamos con el precio final. Agregá lo que necesites (medidas, color, etc.).</p>' +
+      '<div style="background:#f8fafc;border-radius:10px;padding:10px;margin-bottom:8px">' + filas + '<hr style="border:none;border-top:1px solid #e2e8f0;margin:6px 0"><div style="display:flex;justify-content:space-between"><b>Estimado</b><b>' + money(tot) + '</b></div></div>' +
+      '<div class="fld"><label>Pedido especial / aclaraciones</label><textarea id="cz_sp" rows="3" placeholder="Ej: agregame una ventana de 45cm x 80cm, color blanco"></textarea></div>' +
+      (logueado ? '' : '<div class="fld"><label>Tu nombre</label><input id="cz_nm"></div><div class="fld"><label>WhatsApp o correo</label><input id="cz_ct" placeholder="Para que te contesten"></div>') +
+      '<div class="row" style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="cz_ok">Enviar pedido</button><button class="btn ghost" onclick="closeM()">Cancelar</button></div>');
+    m.querySelector('#cz_ok').onclick = function () {
+      var o = { token: S.token || '', productoId: p.ID, producto: p.Nombre, items: items, especial: (m.querySelector('#cz_sp').value || '').trim() };
+      if (!logueado) { o.cliente = (m.querySelector('#cz_nm').value || '').trim(); o.contacto = (m.querySelector('#cz_ct').value || '').trim(); if (!o.cliente) return aviso('Escribí tu nombre.', 1); if (!o.contacto) return aviso('Dejá un WhatsApp o correo.', 1); }
+      var b = this; b.disabled = true; b.textContent = 'Enviando…';
+      api('cotizarCrear', o).then(function () { try { closeM(); } catch (x) { } aviso('✅ ¡Pedido enviado! Te vamos a contestar con el precio.'); }).catch(function (x) { aviso(x.message, 1); b.disabled = false; b.textContent = 'Enviar pedido'; });
+    };
+  }
+  function misCotiz() {
+    if (!S.user) return;
+    var m = modal('<h2 style="margin:0 0 6px">📋 Mis presupuestos</h2><div id="cz_l"><p class="mut">Cargando…</p></div><div class="row" style="margin-top:8px"><button class="btn ghost" onclick="closeM()">Cerrar</button></div>');
+    api('cotizMias', S.token).then(function (L) {
+      m.querySelector('#cz_l').innerHTML = L.length ? L.map(function (c) {
+        var est = c.estado === 'respondida' ? '<span style="color:#166534">✅ Respondido</span>' : c.estado === 'rechazada' ? '<span style="color:#b91c1c">No disponible</span>' : '<span style="color:#92400e">⏳ Esperando respuesta</span>';
+        return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;margin:8px 0"><b>' + e(c.producto || 'Pedido') + '</b> · ' + est +
+          (c.items && c.items.length ? '<div class="mut" style="font-size:13px">' + c.items.map(function (x) { return e(x.nombre) + (x.cant > 1 ? '×' + x.cant : ''); }).join(', ') + '</div>' : '') +
+          (c.especial ? '<div class="mut" style="font-size:13px">📝 ' + e(c.especial) + '</div>' : '') +
+          (c.precio != null ? '<div style="margin-top:4px"><b>Precio: ' + money(c.precio) + '</b></div>' : '') +
+          (c.respuesta ? '<div style="margin-top:2px">💬 ' + e(c.respuesta) + '</div>' : '') + '</div>';
+      }).join('') : '<p class="mut">Todavía no pediste presupuestos.</p>';
+    }).catch(function (x) { m.querySelector('#cz_l').innerHTML = '<p class="mut">' + e(x.message) + '</p>'; });
+  }
+  window.cotMisPresupuestos = misCotiz;
+
+  // ===================== DUEÑO: elegir complementos en el editor =====================
+  if (typeof form === 'function') {
+    var _form = form;
+    form = function (t, i) { var r = _form.apply(this, arguments); if (t === 'Productos') setTimeout(function () { try { picker(i); } catch (x) { } }, 40); return r; };
+  }
+  function picker(i) {
+    var m = document.querySelector('#layer .modal'); if (!m || m.querySelector('#cot_rel')) return;
+    var box = document.createElement('div'); box.id = 'cot_rel'; box.className = 'cot-rel';
+    var pid = (i != null && window.__d && window.__d.rows[i]) ? window.__d.rows[i].ID : '';
+    if (!pid) { box.innerHTML = '<h3 style="margin:10px 0 4px">🧩 Complementos</h3><p class="mut" style="margin:0">Guardá el producto primero. Después abrilo de nuevo para elegir los complementos que se ofrecen con él.</p>'; m.appendChild(box); return; }
+    box.innerHTML = '<h3 style="margin:10px 0 4px">🧩 Complementos</h3><p class="mut" style="margin:0 0 6px">Elegí productos del catálogo que se ofrecen junto a este. El cliente arma su combo y pide presupuesto.</p>' +
+      '<input id="cot_q" placeholder="🔎 Buscar producto" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #cbd5e1;border-radius:9px"><div id="cot_rl" style="max-height:280px;overflow:auto;margin:6px 0"><p class="mut">Cargando…</p></div><button class="btn" id="cot_rg" type="button">💾 Guardar complementos</button>';
+    m.appendChild(box);
+    var rows = (window.__d && window.__d.rows) || [], selm = {};
+    api('cotizRel', pid).then(function (ids) { (ids || []).forEach(function (x) { selm[x] = 1; }); lista(); }).catch(lista);
+    function lista() {
+      var q = (document.getElementById('cot_q').value || '').toLowerCase(), cont = document.getElementById('cot_rl');
+      cont.innerHTML = rows.filter(function (r) { return r.ID && r.ID !== pid && (!q || String(r.Nombre || '').toLowerCase().indexOf(q) >= 0); }).slice(0, 300).map(function (r) {
+        return '<label style="display:flex;gap:8px;align-items:center;padding:5px 2px;border-bottom:1px solid #f1f5f9"><input type="checkbox" data-id="' + e(r.ID) + '"' + (selm[r.ID] ? ' checked' : '') + '>' + (r.Imagen ? '<img src="' + e(imgU(r.Imagen)) + '" style="width:36px;height:36px;border-radius:6px;object-fit:cover">' : '') + '<span style="flex:1">' + e(r.Nombre) + '</span><b>' + money(r.PrecioUnidad) + '</b></label>';
+      }).join('') || '<p class="mut">No hay más productos cargados.</p>';
+      cont.querySelectorAll('[data-id]').forEach(function (c) { c.onchange = function () { var id = c.getAttribute('data-id'); if (c.checked) selm[id] = 1; else delete selm[id]; }; });
+    }
+    document.getElementById('cot_q').oninput = lista;
+    document.getElementById('cot_rg').onclick = function () { var b = this; b.disabled = true; b.textContent = 'Guardando…'; api('cotizRelGuardar', S.token, pid, Object.keys(selm)).then(function (r) { aviso('✅ ' + r.n + ' complemento(s) guardados'); RELCACHE[pid] = Object.keys(selm); }).catch(function (x) { aviso(x.message, 1); }).then(function () { b.disabled = false; b.textContent = '💾 Guardar complementos'; }); };
+  }
+
+  // ===================== DUEÑO/VENDEDOR: pestaña Cotizaciones =====================
+  var TCOT = '📋 Cotizaciones', FILT = 'pendiente';
+  (function tab() {
+    if (typeof TABS === 'undefined' || typeof tabLoad !== 'function') return setTimeout(tab, 500);
+    try { ['admin', 'vendedor'].forEach(function (r) { if (TABS[r] && TABS[r].indexOf(TCOT) < 0) TABS[r].splice(1, 0, TCOT); }); } catch (e) { }
+    var _tl = tabLoad; tabLoad = function (t) { if (t === TCOT) { S.tab = t; return listaCotiz(); } return _tl.apply(this, arguments); };
+  })();
+  function estPill(s) { var k = s === 'respondida' ? 'cot-re' : s === 'cerrada' ? 'cot-ce' : s === 'rechazada' ? 'cot-rx' : 'cot-pe'; var t = s === 'respondida' ? '✅ Respondida' : s === 'cerrada' ? 'Cerrada' : s === 'rechazada' ? 'No disponible' : '⏳ Pendiente'; return '<span class="pill ' + k + '">' + t + '</span>'; }
+  function listaCotiz() {
+    var pb = document.getElementById('pb'); if (!pb) return;
+    pb.innerHTML = '<div class="cot-adm"><h2 style="margin:0 0 4px">📋 Cotizaciones</h2><p class="mut" style="margin:0 0 8px">Pedidos de presupuesto de los clientes. Respondé con el precio final.</p><div id="cz_f" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div><div id="cz_list"><p class="mut">Cargando…</p></div></div>';
+    pintar();
+  }
+  function pintar() {
+    var f = document.getElementById('cz_f'); if (!f) return;
+    f.innerHTML = [['pendiente', '⏳ Pendientes'], ['respondida', '✅ Respondidas'], ['', 'Todas']].map(function (x) { return '<button class="btn sm ' + (FILT === x[0] ? '' : 'ghost') + '" data-f="' + x[0] + '">' + x[1] + '</button>'; }).join('');
+    f.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { FILT = b.getAttribute('data-f'); pintar(); }; });
+    var l = document.getElementById('cz_list'); l.innerHTML = '<p class="mut">Cargando…</p>';
+    api('cotizTienda', S.token, FILT).then(function (L) {
+      l.innerHTML = L.length ? L.map(function (c) {
+        var tel = String(c.contacto || '').replace(/\D/g, ''); if (tel.length === 10) tel = '549' + tel;
+        return '<div class="it" data-id="' + e(c.id) + '"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + e(c.cliente || 'Cliente') + '</b><small class="mut">' + new Date(c.ts).toLocaleString('es-AR') + '</small></div>' +
+          '<div>' + e(c.producto || 'Pedido') + ' ' + estPill(c.estado) + '</div>' +
+          (c.items && c.items.length ? '<div class="mut" style="font-size:13px">' + c.items.map(function (x) { return e(x.nombre) + (x.cant > 1 ? '×' + x.cant : ''); }).join(', ') + ' · estimado ' + money(c.estimado) + '</div>' : '') +
+          (c.especial ? '<div style="font-size:14px;margin-top:2px">📝 ' + e(c.especial) + '</div>' : '') +
+          (c.contacto ? '<div class="mut" style="font-size:13px">📞 ' + e(c.contacto) + (tel.length >= 11 ? ' · <a href="https://wa.me/' + tel + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + '</div>' : '') +
+          (c.precio != null || c.respuesta ? '<div style="background:#f0fdf4;border-radius:8px;padding:6px 8px;margin-top:4px">' + (c.precio != null ? '<b>Precio: ' + money(c.precio) + '</b> ' : '') + e(c.respuesta || '') + '</div>' : '') +
+          '<div class="row" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" data-resp="' + e(c.id) + '">✏️ ' + (c.estado === 'pendiente' ? 'Responder' : 'Editar respuesta') + '</button></div></div>';
+      }).join('') : '<p class="mut">No hay cotizaciones acá.</p>';
+      l.querySelectorAll('[data-resp]').forEach(function (b) { b.onclick = function () { responder(L.find(function (x) { return x.id === b.getAttribute('data-resp'); })); }; });
+    }).catch(function (x) { l.innerHTML = '<p class="mut">' + e(x.message) + '</p>'; });
+  }
+  function responder(c) {
+    if (!c) return;
+    var m = modal('<h2 style="margin:0 0 6px">✏️ Responder presupuesto</h2><p class="mut" style="margin:0 0 6px">' + e(c.cliente) + ' · ' + e(c.producto || '') + '</p>' +
+      (c.especial ? '<div style="background:#f8fafc;border-radius:8px;padding:8px;margin-bottom:8px">📝 ' + e(c.especial) + '</div>' : '') +
+      '<div class="fld"><label>Precio final ($)</label><input id="cr_pr" inputmode="numeric" value="' + (c.precio != null ? c.precio : '') + '"></div>' +
+      '<div class="fld"><label>Mensaje para el cliente</label><textarea id="cr_ms" rows="3" placeholder="Ej: Incluye colocación. Entrega en 10 días.">' + e(c.respuesta || '') + '</textarea></div>' +
+      '<div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" id="cr_ok">Enviar respuesta</button><button class="btn ghost" id="cr_no">No disponible</button><button class="btn ghost" onclick="closeM()">Cancelar</button></div>');
+    m.querySelector('#cr_ok').onclick = function () { env({ precio: m.querySelector('#cr_pr').value, respuesta: m.querySelector('#cr_ms').value, estado: 'respondida' }); };
+    m.querySelector('#cr_no').onclick = function () { env({ precio: '', respuesta: m.querySelector('#cr_ms').value || 'Por ahora no lo tenemos disponible.', estado: 'rechazada' }); };
+    function env(o) { api('cotizResponder', S.token, c.id, o).then(function () { try { closeM(); } catch (x) { } aviso('✅ Respuesta enviada'); pintar(); }).catch(function (x) { aviso(x.message, 1); }); }
+  }
+  if (/[?&]cotiz=1/.test(location.search)) { var n1 = 0, iv1 = setInterval(function () { try { if (S.user && (S.user.Rol === 'admin' || S.user.Rol === 'vendedor') && typeof go === 'function') { clearInterval(iv1); S.tab = TCOT; go('panel'); } } catch (e) { } if (++n1 > 150) clearInterval(iv1); }, 800); }
+})();

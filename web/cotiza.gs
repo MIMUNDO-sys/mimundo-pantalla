@@ -1,0 +1,74 @@
+
+/* ===================== 🧩 PRODUCTO CONFIGURABLE + 📋 COTIZACIONES =====================
+   El dueño relaciona complementos (del catálogo) a un producto. El cliente arma su combo,
+   ve el total estimado y pide presupuesto (incluye pedidos especiales con medidas). */
+function cotTablas_() {
+  const c = CacheService.getScriptCache(); if (c.get('COT_T1')) return;
+  dbLote_([
+    { query: "CREATE TABLE IF NOT EXISTS prod_rel (tienda_id TEXT, producto_id TEXT, rel_id TEXT, orden INT DEFAULT 0, PRIMARY KEY (tienda_id, producto_id, rel_id))" },
+    { query: "CREATE TABLE IF NOT EXISTS cotizaciones (id TEXT PRIMARY KEY, tienda_id TEXT, producto_id TEXT, producto TEXT, cliente_id TEXT, cliente TEXT, contacto TEXT, items TEXT, especial TEXT, estimado NUMERIC, estado TEXT DEFAULT 'pendiente', precio NUMERIC, respuesta TEXT, ts TIMESTAMPTZ DEFAULT now(), resp_ts TIMESTAMPTZ)" },
+    { query: "CREATE INDEX IF NOT EXISTS cot_t ON cotizaciones (tienda_id, ts DESC)" },
+    { query: "CREATE INDEX IF NOT EXISTS cot_c ON cotizaciones (cliente_id, ts DESC)" }
+  ]);
+  c.put('COT_T1', '1', 21600);
+}
+// PÚBLICO: IDs de los complementos de un producto (en la tienda actual)
+function cotizRel(productoId) {
+  cotTablas_();
+  return dbSql_('SELECT rel_id FROM prod_rel WHERE tienda_id = $1 AND producto_id = $2 ORDER BY orden, rel_id', [vpTid_(), String(productoId || '')]).map(function (r) { return r.rel_id; });
+}
+function cotizRelGuardar(tok, productoId, ids) {
+  const u = sesion_(tok); if (!u || u.Rol !== 'admin') fail_('Solo el dueño de la tienda.'); cotTablas_();
+  const pid = String(productoId || ''); if (!pid) fail_('Falta el producto.');
+  const list = (Array.isArray(ids) ? ids : []).map(String).filter(function (x) { return x && x !== pid; }).slice(0, 40);
+  dbSql_('DELETE FROM prod_rel WHERE tienda_id = $1 AND producto_id = $2', [vpTid_(), pid]);
+  list.forEach(function (rid, i) { try { dbSql_('INSERT INTO prod_rel (tienda_id, producto_id, rel_id, orden) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [vpTid_(), pid, rid, i]); } catch (e) { } });
+  try { CacheService.getScriptCache().remove('COT_REL_' + vpTid_() + '_' + pid); } catch (e) { }
+  return { ok: 1, n: list.length };
+}
+function cotNum_(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+// PÚBLICO: el cliente pide presupuesto
+function cotizarCrear(o) {
+  cotTablas_(); o = o || {};
+  var u = null; try { if (o.token) u = sesion_(o.token); } catch (e) { u = null; }
+  const pid = String(o.productoId || ''), prod = String(o.producto || '').replace(/[<>]/g, '').slice(0, 80);
+  const especial = String(o.especial || '').replace(/[<>]/g, '').trim().slice(0, 800);
+  var items = [];
+  try { items = (Array.isArray(o.items) ? o.items : []).slice(0, 60).map(function (x) { return { id: String(x.id || '').slice(0, 40), nombre: String(x.nombre || '').replace(/[<>]/g, '').slice(0, 80), precio: cotNum_(x.precio), cant: Math.max(1, Math.min(999, Math.floor(cotNum_(x.cant) || 1))) }; }); } catch (e) { }
+  if (!items.length && !especial) fail_('Elegí al menos un ítem o escribí qué necesitás.');
+  const cli = u ? String(u.Nombre || u.Usuario) : String(o.cliente || '').replace(/[<>]/g, '').trim().slice(0, 60);
+  const contacto = u ? String(u.Telefono || u.Email || '') : String(o.contacto || '').replace(/[<>]/g, '').trim().slice(0, 60);
+  if (!cli) fail_('Escribí tu nombre.');
+  if (!u && contacto.replace(/\D/g, '').length < 6 && !/@/.test(contacto)) fail_('Dejá un WhatsApp o correo para que te contesten.');
+  const C = CacheService.getScriptCache(), rk = 'COTR_' + String(u ? u.ID : contacto).replace(/\W/g, '').slice(0, 40), n = Number(C.get(rk) || 0);
+  if (n >= 10) fail_('Mandaste muchas cotizaciones. Probá más tarde.'); C.put(rk, String(n + 1), 3600);
+  const estimado = items.reduce(function (a, x) { return a + x.precio * x.cant; }, 0);
+  const id = id_('COT');
+  dbSql_('INSERT INTO cotizaciones (id, tienda_id, producto_id, producto, cliente_id, cliente, contacto, items, especial, estimado, estado) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+    [id, vpTid_(), pid, prod, u ? u.ID : '', cli, contacto, JSON.stringify(items), especial, estimado, 'pendiente']);
+  try { pushEnviar_({ roles: ['admin'], titulo: '📋 Nueva cotización', cuerpo: cli + ' pide presupuesto' + (prod ? ' de ' + prod : '') + (estimado ? ' (~$' + estimado.toLocaleString('es-AR') + ')' : ''), tag: 'cot-' + id, url: '/?cotiz=1' }); } catch (e) { }
+  try { logM_(vpTid_(), cli, 'COTIZACION', prod + ' ~' + estimado); } catch (e) { }
+  return { ok: 1, id: id, estimado: estimado };
+}
+function cotPub_(r) { var items = []; try { items = JSON.parse(r.items || '[]'); } catch (e) { } return { id: r.id, producto: r.producto || '', items: items, especial: r.especial || '', estimado: Number(r.estimado) || 0, estado: r.estado || 'pendiente', precio: r.precio == null || r.precio === '' ? null : Number(r.precio), respuesta: r.respuesta || '', ts: r.ts, resp_ts: r.resp_ts || '' }; }
+function cotizMias(tok) {
+  const u = sesion_(tok); if (!u) fail_('Iniciá sesión.'); cotTablas_();
+  return dbSql_('SELECT * FROM cotizaciones WHERE cliente_id = $1 ORDER BY ts DESC LIMIT 100', [u.ID]).map(cotPub_);
+}
+function cotizTienda(tok, estado) {
+  const u = sesion_(tok); if (!u || (u.Rol !== 'admin' && u.Rol !== 'vendedor')) fail_('Solo el equipo de la tienda.'); cotTablas_();
+  const p = [vpTid_()]; var q = 'SELECT * FROM cotizaciones WHERE tienda_id = $1'; if (estado) { p.push(String(estado)); q += ' AND estado = $' + p.length; }
+  return dbSql_(q + ' ORDER BY ts DESC LIMIT 200', p).map(function (r) { return Object.assign(cotPub_(r), { cliente: r.cliente || '', contacto: r.contacto || '', clienteId: r.cliente_id || '' }); });
+}
+function cotizResponder(tok, id, o) {
+  const u = sesion_(tok); if (!u || u.Rol !== 'admin') fail_('Solo el dueño de la tienda.'); cotTablas_(); o = o || {};
+  const r = dbSql_('SELECT cliente_id, producto FROM cotizaciones WHERE tienda_id = $1 AND id = $2', [vpTid_(), String(id)])[0]; if (!r) fail_('No encontrada.');
+  const precio = o.precio === '' || o.precio == null ? null : Math.max(0, cotNum_(o.precio));
+  const resp = String(o.respuesta || '').replace(/[<>]/g, '').trim().slice(0, 800);
+  const estado = ['pendiente', 'respondida', 'cerrada', 'rechazada'].indexOf(o.estado) >= 0 ? o.estado : ((precio != null || resp) ? 'respondida' : 'pendiente');
+  dbSql_('UPDATE cotizaciones SET precio = $3, respuesta = $4, estado = $5, resp_ts = now() WHERE tienda_id = $1 AND id = $2', [vpTid_(), String(id), precio, resp, estado]);
+  if (r.cliente_id) try { pushEnviar_({ uids: [r.cliente_id], titulo: '📋 Te respondieron tu presupuesto' + (r.producto ? ' · ' + r.producto : ''), cuerpo: (precio != null ? 'Precio: $' + precio.toLocaleString('es-AR') : '') + (resp ? (precio != null ? ' · ' : '') + resp.slice(0, 90) : ''), tag: 'cot-' + id, url: '/' }); } catch (e) { }
+  return { ok: 1, estado: estado };
+}
+try { PUB_EXTRA_.cotizRel = cotizRel; PUB_EXTRA_.cotizarCrear = cotizarCrear; ['cotizRel', 'cotizarCrear'].forEach(function (n) { if (PUBLICAS_T_.indexOf(n) < 0) PUBLICAS_T_.push(n); }); } catch (e) { }
+try { RPC_PERMITIDAS_.push('cotizRel', 'cotizarCrear', 'cotizRelGuardar', 'cotizMias', 'cotizTienda', 'cotizResponder'); } catch (e) { }
