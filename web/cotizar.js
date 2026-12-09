@@ -11,6 +11,8 @@
   function imgU(u) { try { return (typeof img === 'function') ? img(u) : u; } catch (x) { return u || ''; } }
   function aviso(m, x) { try { toast(m, x); } catch (y) { alert(m); } }
   function cat() { try { return (S.tienda && S.tienda.productos) || []; } catch (x) { return []; } }
+  // modal() de la app no devuelve el elemento; lo tomamos del DOM
+  function modalEl(html) { modal(html); return document.querySelector('#layer .modal') || document.querySelector('[role=dialog]'); }
   var RELCACHE = {};
   function css() {
     if (document.getElementById('cot_css')) return; var s = document.createElement('style'); s.id = 'cot_css';
@@ -63,7 +65,7 @@
     function abrir(rels) {
       var comps = (rels || []).map(function (r) { var rid = (r && typeof r === 'object') ? r.id : r; return cat().find(function (x) { return x.ID == rid; }); }).filter(Boolean);
       if (!comps.length) return;
-      var m = modal('<h2 style="margin:0 0 4px">🧩 ¿Sumás complementos?</h2><p class="mut" style="margin:0 0 8px">Agregaste <b>' + e(p.Nombre) + '</b>. Podés sumar también estos productos que se ofrecen con él:</p>' +
+      var m = modalEl('<h2 style="margin:0 0 4px">🧩 ¿Sumás complementos?</h2><p class="mut" style="margin:0 0 8px">Agregaste <b>' + e(p.Nombre) + '</b>. Podés sumar también estos productos que se ofrecen con él:</p>' +
         '<div style="max-height:320px;overflow:auto">' + comps.map(function (c) {
           return '<label style="display:flex;gap:8px;align-items:center;border:1px solid #e8edf3;border-radius:10px;padding:8px;margin:6px 0;cursor:pointer"><input type="checkbox" data-cx="' + e(c.ID) + '">' + (c.Imagen ? '<img src="' + e(imgU(c.Imagen)) + '" style="width:44px;height:44px;border-radius:8px;object-fit:cover">' : '') + '<span style="flex:1"><b>' + e(c.Nombre) + '</b></span><b>' + money(precio(c)) + '</b></label>';
         }).join('') + '</div>' +
@@ -148,7 +150,7 @@
     var logueado = !!(S.user);
     var filas = items.map(function (x) { return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + (x.base ? '🏠 ' : '➕ ') + e(x.nombre) + (x.cant > 1 ? ' ×' + x.cant : '') + '</span><b>' + money(x.precio * x.cant) + '</b></div>'; }).join('');
     var tot = items.reduce(function (a, x) { return a + x.precio * x.cant; }, 0);
-    var m = modal('<h2 style="margin:0 0 6px">📋 Pedir presupuesto</h2><p class="mut" style="margin:0 0 8px">Te contestamos con el precio final. Agregá lo que necesites (medidas, color, etc.).</p>' +
+    var m = modalEl('<h2 style="margin:0 0 6px">📋 Pedir presupuesto</h2><p class="mut" style="margin:0 0 8px">Te contestamos con el precio final. Agregá lo que necesites (medidas, color, etc.).</p>' +
       '<div style="background:#f8fafc;border-radius:10px;padding:10px;margin-bottom:8px">' + filas + '<hr style="border:none;border-top:1px solid #e2e8f0;margin:6px 0"><div style="display:flex;justify-content:space-between"><b>Estimado</b><b>' + money(tot) + '</b></div></div>' +
       '<div class="fld"><label>Pedido especial / aclaraciones</label><textarea id="cz_sp" rows="3" placeholder="Ej: agregame una ventana de 45cm x 80cm, color blanco"></textarea></div>' +
       (logueado ? '' : '<div class="fld"><label>Tu nombre</label><input id="cz_nm"></div><div class="fld"><label>WhatsApp o correo</label><input id="cz_ct" placeholder="Para que te contesten"></div>') +
@@ -162,7 +164,7 @@
   }
   function misCotiz() {
     if (!S.user) return;
-    var m = modal('<h2 style="margin:0 0 6px">📋 Mis presupuestos</h2><div id="cz_l"><p class="mut">Cargando…</p></div><div class="row" style="margin-top:8px"><button class="btn ghost" onclick="closeM()">Cerrar</button></div>');
+    var m = modalEl('<h2 style="margin:0 0 6px">📋 Mis presupuestos</h2><div id="cz_l"><p class="mut">Cargando…</p></div><div class="row" style="margin-top:8px"><button class="btn ghost" onclick="closeM()">Cerrar</button></div>');
     api('cotizMias', S.token).then(function (L) {
       m.querySelector('#cz_l').innerHTML = L.length ? L.map(function (c) {
         var est = c.estado === 'respondida' ? '<span style="color:#166534">✅ Respondido</span>' : c.estado === 'rechazada' ? '<span style="color:#b91c1c">No disponible</span>' : '<span style="color:#92400e">⏳ Esperando respuesta</span>';
@@ -344,7 +346,7 @@
   }
   function responder(c) {
     if (!c) return;
-    var m = modal('<h2 style="margin:0 0 6px">✏️ Responder presupuesto</h2><p class="mut" style="margin:0 0 6px">' + e(c.cliente) + ' · ' + e(c.producto || '') + '</p>' +
+    var m = modalEl('<h2 style="margin:0 0 6px">✏️ Responder presupuesto</h2><p class="mut" style="margin:0 0 6px">' + e(c.cliente) + ' · ' + e(c.producto || '') + '</p>' +
       (c.especial ? '<div style="background:#f8fafc;border-radius:8px;padding:8px;margin-bottom:8px">📝 ' + e(c.especial) + '</div>' : '') +
       '<div class="fld"><label>Precio final ($)</label><input id="cr_pr" inputmode="numeric" value="' + (c.precio != null ? c.precio : '') + '"></div>' +
       '<div class="fld"><label>Mensaje para el cliente</label><textarea id="cr_ms" rows="3" placeholder="Ej: Incluye colocación. Entrega en 10 días.">' + e(c.respuesta || '') + '</textarea></div>' +
