@@ -5692,6 +5692,17 @@
   }
   css();
 
+  // ===================== SALIR: refresco limpio =====================
+  // Al salir, además de limpiar la sesión, recargamos a la portada para que no queden datos viejos en pantalla.
+  if (typeof logout === 'function') {
+    var _logout = logout;
+    logout = function () {
+      try { _logout.apply(this, arguments); } catch (e) { }
+      try { sessionStorage.clear(); } catch (e) { }
+      try { location.replace(location.pathname); } catch (e) { try { location.reload(); } catch (x) { } }
+    };
+  }
+
   // ===================== CLIENTE: configurador en la ficha =====================
   if (typeof detalle === 'function') {
     var _det = detalle;
