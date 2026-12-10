@@ -38,6 +38,10 @@
   }
   css();
 
+  // blobB64 vive dentro de un módulo (IIFE) y la subida de videos up() está en el código principal, afuera.
+  // La exponemos como global para que up() la encuentre (replica la lógica original: base64 sin el prefijo data:).
+  try { if (typeof window.blobB64 !== 'function') { window.blobB64 = function (b) { return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1]); }; r.onerror = ko; r.readAsDataURL(b); }); }; } } catch (e) { }
+
   // ===================== SALIR: refresco limpio =====================
   // Al salir, además de limpiar la sesión, recargamos a la portada para que no queden datos viejos en pantalla.
   if (typeof logout === 'function') {
