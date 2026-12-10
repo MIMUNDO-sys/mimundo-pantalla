@@ -267,8 +267,13 @@
       var cards = '';
       data.forEach(function (g) {
         g.productos.forEach(function (p) {
-          cards += '<div class="dest-c">' + (p.img ? '<div class="dest-img" style="background-image:url(\'' + e(imgU(p.img)) + '\')"></div>' : '<div class="dest-img"></div>') +
-            '<div class="dest-b"><div class="dest-n">' + e(p.nombre) + '</div><div class="dest-t mut">' + e(g.tienda || '') + '</div><div class="dest-row"><b>' + money(p.precio) + '</b>' +
+          // tomar siempre la foto/nombre/precio ACTUAL del producto si está en el catálogo cargado (no la copia guardada)
+          var cur = cat().find(function (x) { return x.ID == p.id; });
+          var img = (cur && cur.Imagen) ? cur.Imagen : (p.img || '');
+          var nombre = (cur && cur.Nombre) ? cur.Nombre : p.nombre;
+          var precio = (cur && cur.PrecioUnidad != null && cur.PrecioUnidad !== '') ? cur.PrecioUnidad : p.precio;
+          cards += '<div class="dest-c">' + (img ? '<div class="dest-img" style="background-image:url(\'' + e(imgU(img)) + '\')"></div>' : '<div class="dest-img"></div>') +
+            '<div class="dest-b"><div class="dest-n">' + e(nombre) + '</div><div class="dest-t mut">' + e(g.tienda || '') + '</div><div class="dest-row"><b>' + money(precio) + '</b>' +
             '<button class="dest-add" data-cod="' + e(g.codigo) + '" data-pr="' + (g.principal ? 1 : 0) + '" data-id="' + e(p.id) + '">Agregar</button></div></div></div>';
         });
       });
