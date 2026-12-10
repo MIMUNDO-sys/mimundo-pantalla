@@ -5689,7 +5689,17 @@
       + '#dir_box.dir-compact img{width:40px!important;height:40px!important}'
       + '#dir_box.dir-compact [class*=card]{padding:8px 10px!important;border-radius:12px!important}'
       + '#dir_box.dir-compact [class*=grid],#dir_box.dir-compact [class*=row]{gap:8px!important}'
-      + '#dir_box.dir-compact button,#dir_box.dir-compact a{font-size:13px!important}';
+      + '#dir_box.dir-compact button,#dir_box.dir-compact a{font-size:13px!important}'
+      // Ficha de producto: priorizar imagen y video (grandes), controles chicos
+      + '#layer .modal video,#layer .modal iframe,#layer .modal img.ficha-media,#layer .modal #ficha_img_extra{width:100%!important;max-width:100%!important;border-radius:14px;display:block;margin:8px 0;background:#000}'
+      + '#layer .modal video,#layer .modal #ficha_img_extra{min-height:300px;max-height:62vh;object-fit:contain}'
+      + '#layer .modal iframe{min-height:320px;height:52vh;border:0}'
+      + '#layer .modal video::-webkit-media-controls-panel{transform:scale(.82);transform-origin:left bottom}'
+      + '.ficha-cart{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0 4px;padding:10px;border:1px solid #e8edf3;border-radius:14px;background:#f8fafc}'
+      + '.ficha-qty{display:flex;align-items:center;gap:8px;font:700 14px system-ui;color:#334155}'
+      + '.ficha-qty button{width:38px;height:38px;border:1px solid #cbd5e1;background:#fff;border-radius:10px;font:800 20px system-ui;line-height:1;cursor:pointer;color:#12263F}'
+      + '.ficha-qty input{width:54px;height:38px;text-align:center;border:1px solid #cbd5e1;border-radius:10px;font:800 16px system-ui}'
+      + '.ficha-add{flex:1;min-width:180px;background:#FF7A18;color:#fff;border:0;border-radius:12px;padding:12px;font:800 16px system-ui;cursor:pointer}';
     document.head.appendChild(s);
   }
   css();
@@ -5743,8 +5753,42 @@
   // ===================== CLIENTE: configurador en la ficha =====================
   if (typeof detalle === 'function') {
     var _det = detalle;
-    detalle = async function (id) { await _det.apply(this, arguments); try { await configurador(id); } catch (x) { } };
+    detalle = async function (id) { await _det.apply(this, arguments); try { fichaMejoras(id); } catch (x) { } try { await configurador(id); } catch (x) { } };
   }
+  // Mejoras de la ficha: media grande (imagen + video juntos) y cantidad con +/- + agregar al carrito
+  function fichaMejoras(id) {
+    var p = cat().find(function (x) { return x.ID == id; }); if (!p) return;
+    var m = document.querySelector('#layer .modal'); if (!m || m.querySelector('#ficha_cart')) return;
+    // si hay video Y imagen, mostrar también la imagen (la app muestra solo uno)
+    try {
+      if (p.Video && p.Imagen && !m.querySelector('#ficha_img_extra')) {
+        var med = m.querySelector('video, iframe');
+        if (med) { var im = document.createElement('img'); im.id = 'ficha_img_extra'; im.src = imgU(p.Imagen); im.className = 'ficha-media'; (med.parentNode).insertBefore(im, med.nextSibling); }
+      }
+    } catch (x) { }
+    // cantidad + agregar al carrito (debajo de la media)
+    var box = document.createElement('div'); box.id = 'ficha_cart'; box.className = 'ficha-cart';
+    box.innerHTML = '<div class="ficha-qty"><span>Cantidad</span><button type="button" data-qm>−</button><input data-q value="1" inputmode="numeric"><button type="button" data-qp>+</button></div>' +
+      '<button type="button" class="ficha-add" data-add>🛒 Agregar al carrito</button>';
+    // insertar después de la media (video/img) o después del título
+    var ref = m.querySelector('#ficha_img_extra') || m.querySelector('video, iframe') || m.querySelector('img') || m.querySelector('h2');
+    if (ref && ref.parentNode) ref.parentNode.insertBefore(box, ref.nextSibling); else m.insertBefore(box, m.firstChild);
+    var inp = box.querySelector('[data-q]');
+    function getQ() { var n = parseInt(inp.value, 10); return (isFinite(n) && n > 0) ? n : 1; }
+    function setQ(n) { inp.value = Math.max(1, Math.min(999, n)); }
+    box.querySelector('[data-qm]').onclick = function () { setQ(getQ() - 1); };
+    box.querySelector('[data-qp]').onclick = function () { setQ(getQ() + 1); };
+    inp.oninput = function () { inp.value = inp.value.replace(/\D/g, '').slice(0, 3); };
+    inp.onblur = function () { setQ(getQ()); };
+    box.querySelector('[data-add]').onclick = function () {
+      var q = getQ();
+      try { _crossOn = true; for (var i = 0; i < q; i++) { _addCart(id); } _crossOn = false; } catch (e) { _crossOn = false; }
+      try { if (typeof nav === 'function') nav(); } catch (e) { }
+      aviso(q + ' × ' + p.Nombre + ' agregado' + (q > 1 ? 's' : '') + ' al carrito ✔');
+      try { crossSell(id); } catch (e) { }
+    };
+  }
+
   async function configurador(id) {
     var p = cat().find(function (x) { return x.ID == id; }); if (!p) return;
     var m = document.querySelector('#layer .modal'); if (!m || m.querySelector('#cot_box')) return;
