@@ -5680,7 +5680,11 @@
       + '.cot-rel{border-top:1px solid #e2e8f0;margin-top:10px;padding-top:8px}'
       + '#dest_sec .dest-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}'
       + '.dest-c{border:1px solid #e8edf3;border-radius:14px;overflow:hidden;background:#fff;display:flex;flex-direction:column}'
-      + '.dest-img{height:110px;background:#f1f5f9 center/cover no-repeat}'
+      + '.dest-img{height:150px;background:#f1f5f9 center/cover no-repeat}'
+      + '.dest-media{width:100%;height:170px;border:0;display:block;background:#000;object-fit:cover}'
+      + '.dest-qty{display:flex;align-items:center;gap:6px;margin-top:6px}'
+      + '.dest-qty button{width:30px;height:30px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;font:800 16px system-ui;line-height:1;cursor:pointer;color:#12263F}'
+      + '.dest-qty input{width:42px;height:30px;text-align:center;border:1px solid #cbd5e1;border-radius:8px;font:800 14px system-ui}'
       + '.dest-b{padding:8px;display:flex;flex-direction:column;gap:2px;flex:1}'
       + '.dest-n{font-weight:700;font-size:14px;line-height:1.15;max-height:2.3em;overflow:hidden}'
       + '.dest-t{font-size:12px}.dest-row{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:6px}'
@@ -5960,6 +5964,17 @@
   // ===================== PORTADA: sección ⭐ Destacados (todas las tiendas) =====================
   var DESTCACHE = null, DESTT = 0;
   function money2(n) { return money(n); }
+  // --- media (video/imagen) para la tarjeta de la home ---
+  function _driveId(u) { var m = String(u || '').match(/\/d\/([-\w]{10,})/) || String(u || '').match(/[?&]id=([-\w]{10,})/); return m ? m[1] : ''; }
+  function _ytId(u) { var m = String(u || '').match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([-\w]{6,})/); return m ? m[1] : ''; }
+  function destMediaHtml(vid, img, nombre) {
+    if (vid) {
+      var d = _driveId(vid); if (d) return '<iframe class="dest-media" src="https://drive.google.com/file/d/' + d + '/preview" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe>';
+      var y = _ytId(vid); if (y) return '<iframe class="dest-media" src="https://www.youtube.com/embed/' + y + '" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe>';
+      return '<video class="dest-media" src="' + e(vid) + '" controls playsinline preload="metadata"' + (img ? ' poster="' + e(imgU(img)) + '"' : '') + '></video>';
+    }
+    return img ? '<div class="dest-img" style="background-image:url(\'' + e(imgU(img)) + '\')"></div>' : '<div class="dest-img"></div>';
+  }
   async function destSeccion() {
     try {
       var host = document.getElementById('por_sec'); if (!host || !host.parentNode) return;
@@ -5974,26 +5989,44 @@
           // tomar siempre la foto/nombre/precio ACTUAL del producto si está en el catálogo cargado (no la copia guardada)
           var cur = cat().find(function (x) { return x.ID == p.id; });
           var img = (cur && cur.Imagen) ? cur.Imagen : (p.img || '');
+          var vid = (cur && cur.Video) ? cur.Video : (p.video || '');
           var nombre = (cur && cur.Nombre) ? cur.Nombre : p.nombre;
           var precio = (cur && cur.PrecioUnidad != null && cur.PrecioUnidad !== '') ? cur.PrecioUnidad : p.precio;
-          cards += '<div class="dest-c">' + (img ? '<div class="dest-img" style="background-image:url(\'' + e(imgU(img)) + '\')"></div>' : '<div class="dest-img"></div>') +
-            '<div class="dest-b"><div class="dest-n">' + e(nombre) + '</div><div class="dest-t mut">' + e(g.tienda || '') + '</div><div class="dest-row"><b>' + money(precio) + '</b>' +
+          cards += '<div class="dest-c">' + destMediaHtml(vid, img, nombre) +
+            '<div class="dest-b"><div class="dest-n">' + e(nombre) + '</div><div class="dest-t mut">' + e(g.tienda || '') + '</div>' +
+            '<div class="dest-qty"><button type="button" data-qm>−</button><input data-q value="1" inputmode="numeric" aria-label="Cantidad"><button type="button" data-qp>+</button></div>' +
+            '<div class="dest-row"><b>' + money(precio) + '</b>' +
             '<button class="dest-add" data-cod="' + e(g.codigo) + '" data-pr="' + (g.principal ? 1 : 0) + '" data-id="' + e(p.id) + '">Agregar</button></div></div></div>';
         });
       });
       ex.innerHTML = '<h2 style="margin:0 0 8px;color:var(--navy,#12263F)">⭐ Destacados</h2><div class="dest-grid">' + cards + '</div>';
+      ex.querySelectorAll('.dest-qty').forEach(function (qb) {
+        var inp = qb.querySelector('[data-q]');
+        function gq() { var n = parseInt(inp.value, 10); return (isFinite(n) && n > 0) ? n : 1; }
+        function sq(n) { inp.value = Math.max(1, Math.min(999, n)); }
+        qb.querySelector('[data-qm]').onclick = function () { sq(gq() - 1); };
+        qb.querySelector('[data-qp]').onclick = function () { sq(gq() + 1); };
+        inp.oninput = function () { inp.value = inp.value.replace(/\D/g, '').slice(0, 3); };
+        inp.onblur = function () { sq(gq()); };
+      });
       ex.querySelectorAll('.dest-add').forEach(function (b) {
-        b.onclick = function () { destAgregar(b.getAttribute('data-cod'), b.getAttribute('data-pr') === '1', b.getAttribute('data-id'), b); };
+        b.onclick = function () {
+          var card = b.closest('.dest-c'); var qi = card && card.querySelector('[data-q]');
+          var q = qi ? (parseInt(qi.value, 10) || 1) : 1;
+          destAgregar(b.getAttribute('data-cod'), b.getAttribute('data-pr') === '1', b.getAttribute('data-id'), b, q);
+        };
       });
     } catch (x) { }
   }
-  async function destAgregar(codigo, principal, pid, btn) {
+  async function destAgregar(codigo, principal, pid, btn, qty) {
+    var q = Math.max(1, parseInt(qty, 10) || 1);
+    function addN(id) { try { _crossOn = true; for (var i = 0; i < q; i++) { (typeof _addCart === 'function' ? _addCart : addCart)(id); } _crossOn = false; } catch (e) { _crossOn = false; } }
     try {
       if (btn) { btn.disabled = true; btn.textContent = '…'; }
       if (principal || S.tc === codigo) {
-        if (typeof addCart === 'function') { addCart(pid); return; }
+        if (typeof addCart === 'function') { addN(pid); if (btn) { btn.disabled = false; btn.textContent = 'Agregar'; } return; }
       }
-      if (typeof dirIr === 'function') { await dirIr(codigo); setTimeout(function () { try { if (typeof addCart === 'function') addCart(pid); } catch (x) { } }, 250); }
+      if (typeof dirIr === 'function') { await dirIr(codigo); setTimeout(function () { try { addN(pid); } catch (x) { } if (btn) { btn.disabled = false; btn.textContent = 'Agregar'; } }, 250); }
     } catch (x) { aviso('No se pudo agregar', 1); if (btn) { btn.disabled = false; btn.textContent = 'Agregar'; } }
   }
   // ===================== PORTADA: orden de las secciones =====================
