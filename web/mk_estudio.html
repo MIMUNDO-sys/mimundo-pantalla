@@ -5683,9 +5683,12 @@
       + '.dest-img{height:130px;background:#f1f5f9 center/cover no-repeat}'
       + '.dest-vbtn{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;margin:6px 8px 0;padding:3px 9px;border:1px solid #cbd5e1;background:#fff;color:#12263F;border-radius:999px;font:700 11px system-ui;cursor:pointer;line-height:1.4}'
       + '.dest-vbtn:hover{background:#f1f5f9}'
-      + '.vv-media{width:100%;height:min(74vh,700px);border:0;display:block;background:#000;border-radius:12px}'
-      + 'video.vv-media{object-fit:contain}'
-      + '#layer .modal:has(.vv-media){max-width:560px;width:94vw}'
+      + '.vv-ov{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.93);display:flex;flex-direction:column}'
+      + '.vv-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;color:#fff;flex:none}'
+      + '.vv-ti{font:800 16px system-ui;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+      + '.vv-x{width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:18px;cursor:pointer;flex:none}'
+      + '.vv-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 8px 14px}'
+      + '.vv-stage iframe,.vv-stage video{width:100%;height:100%;max-width:1000px;border:0;border-radius:10px;background:#000;object-fit:contain}'
       + '.dest-qty{display:flex;align-items:center;gap:6px;margin-top:6px}'
       + '.dest-qty button{width:30px;height:30px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;font:800 16px system-ui;line-height:1;cursor:pointer;color:#12263F}'
       + '.dest-qty input{width:42px;height:30px;text-align:center;border:1px solid #cbd5e1;border-radius:8px;font:800 14px system-ui}'
@@ -5982,13 +5985,20 @@
     return base;
   }
   // Reproductor grande en modal (al tocar la miniatura)
+  // Reproductor a PANTALLA COMPLETA (overlay propio, no el modal de la app) para que el video se vea grande
+  // y los controles de Drive queden chicos y no tapen la vista.
   function verVideo(vid, nombre) {
     if (!vid) return;
     var inner, d = _driveId(vid), y = _ytId(vid);
-    if (d) inner = '<iframe class="vv-media" src="https://drive.google.com/file/d/' + d + '/preview" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
-    else if (y) inner = '<iframe class="vv-media" src="https://www.youtube.com/embed/' + y + '?autoplay=1&rel=0" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
-    else inner = '<video class="vv-media" src="' + e(vid) + '" controls autoplay playsinline></video>';
-    modalEl('<h2 style="margin:0 0 8px">' + e(nombre || 'Video') + '</h2>' + inner + '<div style="margin-top:10px"><button class="btn ghost" onclick="closeM()">Cerrar</button></div>');
+    if (d) inner = '<iframe src="https://drive.google.com/file/d/' + d + '/preview" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
+    else if (y) inner = '<iframe src="https://www.youtube.com/embed/' + y + '?autoplay=1&rel=0" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
+    else inner = '<video src="' + e(vid) + '" controls autoplay playsinline></video>';
+    var ov = document.createElement('div'); ov.className = 'vv-ov';
+    ov.innerHTML = '<div class="vv-bar"><span class="vv-ti">' + e(nombre || 'Video') + '</span><button type="button" class="vv-x" aria-label="Cerrar">✕</button></div><div class="vv-stage">' + inner + '</div>';
+    function cerrar() { try { ov.remove(); } catch (e) { } }
+    ov.querySelector('.vv-x').onclick = cerrar;
+    ov.addEventListener('click', function (ev) { if (ev.target === ov || ev.target.className === 'vv-stage') cerrar(); });
+    document.body.appendChild(ov);
   }
   async function destSeccion() {
     try {
