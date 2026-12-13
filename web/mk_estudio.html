@@ -5680,8 +5680,11 @@
       + '.cot-rel{border-top:1px solid #e2e8f0;margin-top:10px;padding-top:8px}'
       + '#dest_sec .dest-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}'
       + '.dest-c{border:1px solid #e8edf3;border-radius:14px;overflow:hidden;background:#fff;display:flex;flex-direction:column}'
-      + '.dest-img{height:150px;background:#f1f5f9 center/cover no-repeat}'
-      + '.dest-media{width:100%;height:170px;border:0;display:block;background:#000;object-fit:cover}'
+      + '.dest-img{height:130px;background:#f1f5f9 center/cover no-repeat}'
+      + '.dest-mw{position:relative;cursor:pointer}'
+      + '.dest-play{position:absolute;top:50%;left:50%;transform:translate(-40%,-50%);width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;pointer-events:none;box-shadow:0 1px 6px rgba(0,0,0,.35)}'
+      + '.vv-media{width:100%;height:min(62vh,440px);border:0;display:block;background:#000;border-radius:12px}'
+      + 'video.vv-media{object-fit:contain}'
       + '.dest-qty{display:flex;align-items:center;gap:6px;margin-top:6px}'
       + '.dest-qty button{width:30px;height:30px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;font:800 16px system-ui;line-height:1;cursor:pointer;color:#12263F}'
       + '.dest-qty input{width:42px;height:30px;text-align:center;border:1px solid #cbd5e1;border-radius:8px;font:800 14px system-ui}'
@@ -5967,13 +5970,23 @@
   // --- media (video/imagen) para la tarjeta de la home ---
   function _driveId(u) { var m = String(u || '').match(/\/d\/([-\w]{10,})/) || String(u || '').match(/[?&]id=([-\w]{10,})/); return m ? m[1] : ''; }
   function _ytId(u) { var m = String(u || '').match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([-\w]{6,})/); return m ? m[1] : ''; }
+  // Miniatura: muestra la foto (chica, como ML) y, si hay video, un ícono ▶ encima.
+  // Al tocar la miniatura con video se abre el reproductor grande (verVideo).
   function destMediaHtml(vid, img, nombre) {
+    var base = img ? '<div class="dest-img" style="background-image:url(\'' + e(imgU(img)) + '\')"></div>' : '<div class="dest-img"></div>';
     if (vid) {
-      var d = _driveId(vid); if (d) return '<iframe class="dest-media" src="https://drive.google.com/file/d/' + d + '/preview" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe>';
-      var y = _ytId(vid); if (y) return '<iframe class="dest-media" src="https://www.youtube.com/embed/' + y + '" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe>';
-      return '<video class="dest-media" src="' + e(vid) + '" controls playsinline preload="metadata"' + (img ? ' poster="' + e(imgU(img)) + '"' : '') + '></video>';
+      return '<div class="dest-mw" data-vid="' + e(vid) + '" data-nm="' + e(nombre || '') + '" title="Ver video">' + base + '<span class="dest-play" aria-hidden="true">▶</span></div>';
     }
-    return img ? '<div class="dest-img" style="background-image:url(\'' + e(imgU(img)) + '\')"></div>' : '<div class="dest-img"></div>';
+    return base;
+  }
+  // Reproductor grande en modal (al tocar la miniatura)
+  function verVideo(vid, nombre) {
+    if (!vid) return;
+    var inner, d = _driveId(vid), y = _ytId(vid);
+    if (d) inner = '<iframe class="vv-media" src="https://drive.google.com/file/d/' + d + '/preview" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
+    else if (y) inner = '<iframe class="vv-media" src="https://www.youtube.com/embed/' + y + '?autoplay=1&rel=0" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
+    else inner = '<video class="vv-media" src="' + e(vid) + '" controls autoplay playsinline></video>';
+    modalEl('<h2 style="margin:0 0 8px">' + e(nombre || 'Video') + '</h2>' + inner + '<div style="margin-top:10px"><button class="btn ghost" onclick="closeM()">Cerrar</button></div>');
   }
   async function destSeccion() {
     try {
@@ -6016,18 +6029,21 @@
           destAgregar(b.getAttribute('data-cod'), b.getAttribute('data-pr') === '1', b.getAttribute('data-id'), b, q);
         };
       });
+      ex.querySelectorAll('.dest-mw').forEach(function (w) {
+        w.onclick = function () { verVideo(w.getAttribute('data-vid'), w.getAttribute('data-nm')); };
+      });
     } catch (x) { }
   }
   async function destAgregar(codigo, principal, pid, btn, qty) {
     var q = Math.max(1, parseInt(qty, 10) || 1);
     function addN(id) { try { _crossOn = true; for (var i = 0; i < q; i++) { (typeof _addCart === 'function' ? _addCart : addCart)(id); } _crossOn = false; } catch (e) { _crossOn = false; } }
+    function reset() { if (btn) { btn.disabled = false; btn.textContent = 'Agregar'; } }  // SIEMPRE rehabilita el botón: así se puede volver a agregar
     try {
       if (btn) { btn.disabled = true; btn.textContent = '…'; }
-      if (principal || S.tc === codigo) {
-        if (typeof addCart === 'function') { addN(pid); if (btn) { btn.disabled = false; btn.textContent = 'Agregar'; } return; }
-      }
-      if (typeof dirIr === 'function') { await dirIr(codigo); setTimeout(function () { try { addN(pid); } catch (x) { } if (btn) { btn.disabled = false; btn.textContent = 'Agregar'; } }, 250); }
-    } catch (x) { aviso('No se pudo agregar', 1); if (btn) { btn.disabled = false; btn.textContent = 'Agregar'; } }
+      if (principal || S.tc === codigo) { addN(pid); reset(); return; }
+      if (typeof dirIr === 'function') { await dirIr(codigo); setTimeout(function () { try { addN(pid); } catch (x) { } reset(); }, 250); return; }
+      reset();
+    } catch (x) { aviso('No se pudo agregar', 1); reset(); }
   }
   // ===================== PORTADA: orden de las secciones =====================
   // Orden pedido: buscador, novedades, destacados, mapa, clasificados, aliados, tiendas (listado)
