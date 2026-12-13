@@ -25,8 +25,8 @@
       + '#dest_sec .dest-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}'
       + '.dest-c{border:1px solid #e8edf3;border-radius:14px;overflow:hidden;background:#fff;display:flex;flex-direction:column}'
       + '.dest-img{height:130px;background:#f1f5f9 center/cover no-repeat}'
-      + '.dest-mw{position:relative;cursor:pointer}'
-      + '.dest-play{position:absolute;top:50%;left:50%;transform:translate(-40%,-50%);width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;pointer-events:none;box-shadow:0 1px 6px rgba(0,0,0,.35)}'
+      + '.dest-vbtn{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;margin:6px 8px 0;padding:3px 9px;border:1px solid #cbd5e1;background:#fff;color:#12263F;border-radius:999px;font:700 11px system-ui;cursor:pointer;line-height:1.4}'
+      + '.dest-vbtn:hover{background:#f1f5f9}'
       + '.vv-media{width:100%;height:min(62vh,440px);border:0;display:block;background:#000;border-radius:12px}'
       + 'video.vv-media{object-fit:contain}'
       + '.dest-qty{display:flex;align-items:center;gap:6px;margin-top:6px}'
@@ -319,7 +319,8 @@
   function destMediaHtml(vid, img, nombre) {
     var base = img ? '<div class="dest-img" style="background-image:url(\'' + e(imgU(img)) + '\')"></div>' : '<div class="dest-img"></div>';
     if (vid) {
-      return '<div class="dest-mw" data-vid="' + e(vid) + '" data-nm="' + e(nombre || '') + '" title="Ver video">' + base + '<span class="dest-play" aria-hidden="true">▶</span></div>';
+      // La foto NO se tapa: el botón de video va chico, debajo de la imagen.
+      return base + '<button type="button" class="dest-vbtn" data-vid="' + e(vid) + '" data-nm="' + e(nombre || '') + '">▶ Ver video</button>';
     }
     return base;
   }
@@ -373,7 +374,7 @@
           destAgregar(b.getAttribute('data-cod'), b.getAttribute('data-pr') === '1', b.getAttribute('data-id'), b, q);
         };
       });
-      ex.querySelectorAll('.dest-mw').forEach(function (w) {
+      ex.querySelectorAll('.dest-vbtn').forEach(function (w) {
         w.onclick = function () { verVideo(w.getAttribute('data-vid'), w.getAttribute('data-nm')); };
       });
     } catch (x) { }
