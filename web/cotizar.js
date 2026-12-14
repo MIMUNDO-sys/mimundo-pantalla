@@ -33,6 +33,32 @@
       + '.vv-x{width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:18px;cursor:pointer;flex:none}'
       + '.vv-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 8px 14px}'
       + '.vv-stage iframe,.vv-stage video{width:100%;height:100%;max-width:1000px;border:0;border-radius:10px;background:#000;object-fit:contain}'
+      // ---- Etiquetas de precios ----
+      + '.etq-ov{position:fixed;inset:0;z-index:99998;background:#fff;display:flex;flex-direction:column}'
+      + '.etq-bar{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#12263F;color:#fff;flex:none;font-size:16px}'
+      + '.etq-x{width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:15px;cursor:pointer}'
+      + '.etq-body{flex:1;min-height:0;display:flex}'
+      + '.etq-ctrl{width:46%;max-width:520px;border-right:1px solid #e8edf3;display:flex;flex-direction:column;padding:10px;gap:8px;overflow:auto}'
+      + '.etq-right{flex:1;min-width:0;display:flex;flex-direction:column;padding:10px;gap:8px;overflow:hidden}'
+      + '.etq-add{display:flex;gap:6px}.etq-add input{flex:1;padding:9px;border:1px solid #cbd5e1;border-radius:9px;font-size:15px}'
+      + '.etq-filtros{display:flex;flex-wrap:wrap;gap:6px}.etq-filtros select,.etq-dt input{padding:7px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px}'
+      + '.etq-dt{font-size:11px;color:#475569;display:flex;flex-direction:column;gap:2px}'
+      + '.etq-lista{flex:1;min-height:120px;overflow:auto;border:1px solid #eef2f7;border-radius:10px}'
+      + '.etq-lrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-bottom:1px solid #f1f5f9}'
+      + '.etq-lhd{position:sticky;top:0;background:#f8fafc;font-weight:700;font-size:13px}'
+      + '.etq-li{min-width:0}.etq-li b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.etq-li small{font-size:12px}'
+      + '.etq-opts{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.etq-opts label{font-size:11px;color:#475569;display:flex;flex-direction:column;gap:3px}.etq-opts select{padding:7px;border:1px solid #cbd5e1;border-radius:8px}'
+      + '.etq-boxhd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}'
+      + '.etq-boxgrid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:8px;align-content:start}'
+      + '.etq-boxit{position:relative;border:1px solid #e8edf3;border-radius:10px;overflow:hidden}'
+      + '.etq-boxac{position:absolute;top:3px;right:3px;display:flex;gap:3px}.etq-boxac button{width:26px;height:26px;border:0;border-radius:6px;background:rgba(255,255,255,.92);cursor:pointer;font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,.2)}'
+      + '.etq-lbl{padding:8px;text-align:center;background:#fff}.etq-lbl.hot{background:#fff6da;outline:2px solid #f59e0b;outline-offset:-2px}'
+      + '.etq-nom{font:700 13px system-ui;line-height:1.15;max-height:2.4em;overflow:hidden}'
+      + '.etq-pr{font:900 24px system-ui;color:#12263F;margin:2px 0}.etq-lbl.hot .etq-pr{color:#b45309;font-size:28px}'
+      + '.etq-bxw{margin:2px 0}.etq-bc{width:100%;height:28px;display:block}.etq-bc rect{fill:#000}.etq-cod{font:600 11px monospace;letter-spacing:1px}'
+      + '.etq-fe{font-size:10px;color:#64748b}'
+      + '#etq_print{display:none}'
+      + '@media(max-width:760px){.etq-body{flex-direction:column;overflow:auto}.etq-ctrl{width:auto;max-width:none;border-right:0;border-bottom:1px solid #e8edf3}.etq-right{overflow:visible}.etq-boxgrid{overflow:visible}}'
       + '.dest-qty{display:flex;align-items:center;gap:6px;margin-top:6px}'
       + '.dest-qty button{width:30px;height:30px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;font:800 16px system-ui;line-height:1;cursor:pointer;color:#12263F}'
       + '.dest-qty input{width:42px;height:30px;text-align:center;border:1px solid #cbd5e1;border-radius:8px;font:800 14px system-ui}'
@@ -470,4 +496,170 @@
     function env(o) { api('cotizResponder', S.token, c.id, o).then(function () { try { closeM(); } catch (x) { } aviso('✅ Respuesta enviada'); pintar(); }).catch(function (x) { aviso(x.message, 1); }); }
   }
   if (/[?&]cotiz=1/.test(location.search)) { var n1 = 0, iv1 = setInterval(function () { try { if (S.user && (S.user.Rol === 'admin' || S.user.Rol === 'vendedor') && typeof go === 'function') { clearInterval(iv1); S.tab = TCOT; go('panel'); } } catch (e) { } if (++n1 > 150) clearInterval(iv1); }, 800); }
+
+  // ===================== 🏷️ ETIQUETAS DE PRECIOS (panel admin) =====================
+  // Code128B -> SVG (código de barra autocontenido, sin depender de internet)
+  var C128 = ["212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213", "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132", "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211", "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313", "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "211331", "231131", "213113", "213311", "213131", "311123", "311321", "331121", "312113", "312311", "332111", "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", "141221", "112214", "112412", "122114", "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111", "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112", "421211", "212141", "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311", "113141", "114131", "311141", "411131", "211412", "211214", "211232", "2331112"];
+  function barcodeSVG(txt, h) {
+    txt = String(txt == null ? '' : txt); if (!txt) return '';
+    var codes = [104], sum = 104, i, v;
+    for (i = 0; i < txt.length; i++) { v = txt.charCodeAt(i) - 32; if (v < 0 || v > 94) v = 0; codes.push(v); sum += v * (i + 1); }
+    codes.push(sum % 103); codes.push(106);
+    var x = 0, rects = '', c, pat, k, w, black, U = 2;
+    for (c = 0; c < codes.length; c++) { pat = C128[codes[c]] || C128[0]; black = true; for (k = 0; k < pat.length; k++) { w = parseInt(pat[k], 10) * U; if (black) rects += '<rect x="' + x + '" y="0" width="' + w + '" height="' + h + '"/>'; x += w; black = !black; } }
+    return '<svg class="etq-bc" viewBox="0 0 ' + x + ' ' + h + '" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">' + rects + '</svg>';
+  }
+  var ETQ = { box: [], size: '3x8', hoja: 'A4' };
+  var ETQCOMP = null;
+  function etqFechas() { try { return JSON.parse(localStorage.getItem('mm_precfecha') || '{}'); } catch (e) { return {}; } }
+  function etqStamp(o, r) {
+    try {
+      var st = etqFechas(), now = new Date().toISOString();
+      var k1 = (o && o.Codigo) || '', k2 = (o && o.ID) || (r && r.ID) || '';
+      if (k1) st[k1] = now; if (k2) st[k2] = now;
+      localStorage.setItem('mm_precfecha', JSON.stringify(st));
+    } catch (e) { }
+  }
+  // Enganche: cada vez que se guarda un producto, registrar la fecha de actualización del precio
+  try {
+    if (typeof call === 'function' && !call.__etqWrap) {
+      var _call2 = call;
+      var _callW = function (fn) {
+        var a = [].slice.call(arguments, 1);
+        var p = _call2.apply(this, arguments);
+        try { if (fn === 'guardar' && a[1] === 'Productos' && a[2] && typeof a[2] === 'object' && p && typeof p.then === 'function') { p.then(function (r) { etqStamp(a[2], r); }, function () { }); } } catch (e) { }
+        return p;
+      };
+      _callW.__etqWrap = 1; call = _callW;
+    }
+  } catch (e) { }
+  function etqProds() {
+    var arr = (S && S.tienda && S.tienda.productos) || [], st = etqFechas();
+    return arr.map(function (p) {
+      return { id: p.ID, cod: (p.Codigo || p.ID || ''), nom: p.Nombre || '', precio: p.PrecioUnidad, cat: p.Categoria || '', fecha: st[p.Codigo] || st[p.ID] || p.Creado || '' };
+    });
+  }
+  function etqCargarCompras(cb) {
+    if (ETQCOMP) { cb(ETQCOMP); return; }
+    try { if (typeof call === 'function' && S && S.token) { call('listar', S.token, 'Compras').then(function (L) { ETQCOMP = Array.isArray(L) ? L : []; cb(ETQCOMP); }, function () { ETQCOMP = []; cb(ETQCOMP); }); return; } } catch (e) { }
+    ETQCOMP = []; cb(ETQCOMP);
+  }
+  function etqFmt(iso) { if (!iso) return '—'; var d = new Date(iso); if (isNaN(d)) return '—'; return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); }
+  function etqLabelHTML(p, hot) {
+    return '<div class="etq-lbl' + (hot ? ' hot' : '') + '"><div class="etq-nom">' + e(p.nom) + '</div>' +
+      '<div class="etq-pr">' + money(p.precio) + '</div>' +
+      '<div class="etq-bxw">' + barcodeSVG(p.cod, 28) + '<div class="etq-cod">' + e(p.cod) + '</div></div>' +
+      '<div class="etq-fe">Actualizado: ' + etqFmt(p.fecha) + '</div></div>';
+  }
+  var ETQSIZES = [['3x8', '3 × 8 (24/hoja)'], ['2x8', '2 × 8 (16/hoja)'], ['4x10', '4 × 10 (40/hoja)'], ['5x8', '5 × 8 (40/hoja)'], ['media', 'Media hoja (2)'], ['completa', 'Hoja completa (1)']];
+  var ETQMAP = { '2x8': [2, 8], '3x8': [3, 8], '4x10': [4, 10], '5x8': [5, 8], 'media': [1, 2], 'completa': [1, 1] };
+  function etqBoxAdd(id) { if (!ETQ.box.some(function (b) { return b.id === id; })) ETQ.box.push({ id: id, resaltar: false }); }
+  function etqMatchCompra(prodId, prodCod) {
+    if (!ETQCOMP) return [];
+    return ETQCOMP.filter(function (r) { var pid = r.ProductoID || r.ProductoId || r.Producto || ''; return String(pid) === String(prodId) || String(pid) === String(prodCod); });
+  }
+  function etqFiltrar(prods) {
+    var ov = document.getElementById('etq_ov'); if (!ov) return prods;
+    var cat = ov.querySelector('#etq_cat').value, prov = ov.querySelector('#etq_prov').value, nc = ov.querySelector('#etq_ncompra').value;
+    var desde = ov.querySelector('#etq_desde').value, hasta = ov.querySelector('#etq_hasta').value;
+    var dd = desde ? new Date(desde + 'T00:00:00') : null, dh = hasta ? new Date(hasta + 'T23:59:59') : null;
+    return prods.filter(function (p) {
+      if (cat && p.cat !== cat) return false;
+      if (prov || nc) {
+        var rows = etqMatchCompra(p.id, p.cod).filter(function (r) { if (prov && r.Proveedor !== prov) return false; if (nc && String(r.ID) !== String(nc)) return false; if (dd || dh) { var f = new Date(r.Fecha); if (dd && f < dd) return false; if (dh && f > dh) return false; } return true; });
+        if (!rows.length) return false;
+      } else if (dd || dh) { var f = p.fecha ? new Date(p.fecha) : null; if (!f || isNaN(f)) return false; if (dd && f < dd) return false; if (dh && f > dh) return false; }
+      return true;
+    });
+  }
+  function etqRenderLista() {
+    var ov = document.getElementById('etq_ov'); if (!ov) return;
+    var cont = ov.querySelector('#etq_lista'), list = etqFiltrar(etqProds());
+    cont.innerHTML = '<div class="etq-lrow etq-lhd"><span>' + list.length + ' productos</span><button class="btn sm ghost" id="etq_addall">Agregar todos</button></div>' +
+      (list.map(function (p) { return '<div class="etq-lrow"><div class="etq-li"><b>' + e(p.nom) + '</b><small class="mut">' + e(p.cod) + ' · ' + money(p.precio) + ' · ' + etqFmt(p.fecha) + '</small></div><button class="btn sm" data-add="' + e(p.id) + '">＋</button></div>'; }).join('') || '<p class="mut" style="padding:10px">Sin resultados con esos filtros.</p>');
+    var aa = cont.querySelector('#etq_addall'); if (aa) aa.onclick = function () { list.forEach(function (p) { etqBoxAdd(p.id); }); etqRenderBox(); };
+    cont.querySelectorAll('[data-add]').forEach(function (b) { b.onclick = function () { etqBoxAdd(b.getAttribute('data-add')); etqRenderBox(); }; });
+  }
+  function etqRenderBox() {
+    var ov = document.getElementById('etq_ov'); if (!ov) return;
+    var box = ov.querySelector('#etq_box'), prods = etqProds(), byId = {}; prods.forEach(function (p) { byId[p.id] = p; });
+    ov.querySelector('#etq_n').textContent = ETQ.box.length;
+    box.innerHTML = ETQ.box.map(function (b, i) { var p = byId[b.id]; if (!p) return ''; return '<div class="etq-boxit">' + etqLabelHTML(p, b.resaltar) + '<div class="etq-boxac"><button data-hot="' + i + '" title="Resaltar">' + (b.resaltar ? '🔆' : '🔅') + '</button><button data-del="' + i + '" title="Quitar">✕</button></div></div>'; }).join('') || '<p class="mut" style="padding:12px">Todavía no agregaste etiquetas. Buscá por código o descripción (y Enter), o usá los filtros y «Agregar».</p>';
+    box.querySelectorAll('[data-hot]').forEach(function (b) { b.onclick = function () { var i = +b.getAttribute('data-hot'); ETQ.box[i].resaltar = !ETQ.box[i].resaltar; etqRenderBox(); }; });
+    box.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { ETQ.box.splice(+b.getAttribute('data-del'), 1); etqRenderBox(); }; });
+  }
+  function etqImprimir() {
+    if (!ETQ.box.length) { aviso('Agregá al menos una etiqueta', 1); return; }
+    var prods = etqProds(), byId = {}; prods.forEach(function (p) { byId[p.id] = p; });
+    var m = ETQMAP[ETQ.size] || [3, 8], cols = m[0], rows = m[1];
+    var page = ETQ.hoja === 'oficio' ? { w: 216, h: 330 } : { w: 210, h: 297 }, mL = 6, mT = 6;
+    var cw = ((page.w - 2 * mL) / cols).toFixed(2), ch = ((page.h - 2 * mT) / rows).toFixed(2);
+    var cells = ETQ.box.map(function (b) { var p = byId[b.id]; if (!p) return ''; return '<div class="etq-cell" style="width:' + cw + 'mm;height:' + ch + 'mm">' + etqLabelHTML(p, b.resaltar) + '</div>'; }).join('');
+    var cont = document.getElementById('etq_print'); if (!cont) { cont = document.createElement('div'); cont.id = 'etq_print'; document.body.appendChild(cont); }
+    cont.innerHTML = cells;
+    var st = document.getElementById('etq_print_css'); if (!st) { st = document.createElement('style'); st.id = 'etq_print_css'; document.head.appendChild(st); }
+    st.textContent = '@media print{@page{size:' + (ETQ.hoja === 'oficio' ? '216mm 330mm' : 'A4') + ';margin:' + mT + 'mm ' + mL + 'mm}' +
+      'body>*{display:none!important}#etq_print{display:flex!important;flex-wrap:wrap;align-content:flex-start}' +
+      '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      '.etq-cell{box-sizing:border-box;overflow:hidden;padding:1.2mm;display:flex}.etq-cell .etq-lbl{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;border:1px dashed #ccc}' +
+      '}';
+    setTimeout(function () { try { window.print(); } catch (x) { } }, 180);
+  }
+  function etqCompartir() {
+    try { if (navigator.share) { navigator.share({ title: 'Etiquetas de precios', text: 'Etiquetas de precios (' + ETQ.box.length + ' productos). Imprimí o guardá como PDF.' }).catch(function () { }); return; } } catch (e) { }
+    aviso('Para compartir, usá 🖨️ Imprimir → «Guardar como PDF»', 0); etqImprimir();
+  }
+  function etqAbrir() {
+    if (document.getElementById('etq_ov')) return;
+    css();
+    var prods = etqProds();
+    var cats = Array.from(new Set(prods.map(function (p) { return p.cat; }).filter(Boolean))).sort();
+    var ov = document.createElement('div'); ov.className = 'etq-ov'; ov.id = 'etq_ov';
+    ov.innerHTML = '<div class="etq-bar"><b>🏷️ Etiquetas de precios</b><button class="etq-x" id="etq_cerrar" aria-label="Cerrar">✕</button></div>' +
+      '<div class="etq-body"><div class="etq-ctrl">' +
+      '<div class="etq-add"><input id="etq_add" placeholder="Código o descripción, y Enter"><button class="btn sm" id="etq_addbtn">Agregar</button></div>' +
+      '<div class="etq-filtros">' +
+      '<select id="etq_cat"><option value="">Todas las categorías</option>' + cats.map(function (c) { return '<option>' + e(c) + '</option>'; }).join('') + '</select>' +
+      '<select id="etq_prov"><option value="">Todos los proveedores</option></select>' +
+      '<select id="etq_ncompra"><option value="">Todas las compras</option></select>' +
+      '<label class="etq-dt">Desde<input type="date" id="etq_desde"></label>' +
+      '<label class="etq-dt">Hasta<input type="date" id="etq_hasta"></label>' +
+      '</div><div id="etq_lista" class="etq-lista"></div></div>' +
+      '<div class="etq-right"><div class="etq-opts">' +
+      '<label>Tamaño etiqueta<select id="etq_size">' + ETQSIZES.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === ETQ.size ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label>Hoja<select id="etq_hoja"><option value="A4"' + (ETQ.hoja === 'A4' ? ' selected' : '') + '>A4</option><option value="oficio"' + (ETQ.hoja === 'oficio' ? ' selected' : '') + '>Oficio</option></select></label>' +
+      '<button class="btn" id="etq_print_btn">🖨️ Imprimir</button><button class="btn ghost" id="etq_share">📤 Compartir / PDF</button><button class="btn ghost" id="etq_vaciar">Vaciar</button>' +
+      '</div><div class="etq-boxhd"><b>Etiquetas a imprimir (<span id="etq_n">0</span>)</b><span class="mut" style="font-size:12px">🔆 resalta el precio</span></div><div id="etq_box" class="etq-boxgrid"></div></div></div>';
+    document.body.appendChild(ov);
+    ov.querySelector('#etq_cerrar').onclick = function () { ov.remove(); };
+    var addI = ov.querySelector('#etq_add');
+    function doAdd() { var q = (addI.value || '').trim(); if (!q) return; var ql = q.toLowerCase(); var hit = etqProds().filter(function (p) { return String(p.cod).toLowerCase() === ql || (p.nom || '').toLowerCase().indexOf(ql) >= 0; }); if (!hit.length) { aviso('No encontré ese producto', 1); return; } hit.forEach(function (p) { etqBoxAdd(p.id); }); addI.value = ''; etqRenderBox(); }
+    addI.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); doAdd(); } });
+    ov.querySelector('#etq_addbtn').onclick = doAdd;
+    ['etq_cat', 'etq_prov', 'etq_ncompra', 'etq_desde', 'etq_hasta'].forEach(function (id) { ov.querySelector('#' + id).onchange = etqRenderLista; });
+    ov.querySelector('#etq_size').onchange = function () { ETQ.size = this.value; };
+    ov.querySelector('#etq_hoja').onchange = function () { ETQ.hoja = this.value; };
+    ov.querySelector('#etq_print_btn').onclick = etqImprimir;
+    ov.querySelector('#etq_share').onclick = etqCompartir;
+    ov.querySelector('#etq_vaciar').onclick = function () { ETQ.box = []; etqRenderBox(); };
+    etqRenderLista(); etqRenderBox();
+    etqCargarCompras(function (C) {
+      var o2 = document.getElementById('etq_ov'); if (!o2) return;
+      var provs = Array.from(new Set(C.map(function (r) { return r.Proveedor; }).filter(Boolean))).sort();
+      var ps = o2.querySelector('#etq_prov'); if (ps) provs.forEach(function (p) { var o = document.createElement('option'); o.textContent = p; ps.appendChild(o); });
+      var nc = o2.querySelector('#etq_ncompra'); if (nc) C.slice().reverse().forEach(function (r) { var o = document.createElement('option'); o.value = r.ID; o.textContent = 'Compra ' + String(r.ID).slice(0, 6) + (r.Proveedor ? ' · ' + r.Proveedor : '') + (r.Fecha ? ' · ' + etqFmt(r.Fecha) : ''); nc.appendChild(o); });
+    });
+  }
+  // Botón en el Panel de admin, junto a Abonos / Soporte remoto / Tomar pedido
+  function etqBoton() {
+    try {
+      var btns = [].slice.call(document.querySelectorAll('button, a'));
+      var ref = btns.find(function (b) { return /Soporte remoto|Tomar pedido|Módulos y pagos|Abonos/.test(b.textContent || ''); });
+      if (!ref || !ref.parentNode) return;
+      var cont = ref.parentNode; if (cont.querySelector('.etq-open')) return;
+      var b = document.createElement('button'); b.className = (ref.className || 'btn') + ' etq-open'; b.type = 'button'; b.textContent = '🏷️ Etiquetas precios';
+      b.onclick = etqAbrir; cont.appendChild(b);
+    } catch (e) { }
+  }
+  setInterval(etqBoton, 2500); setTimeout(etqBoton, 900);
 })();
