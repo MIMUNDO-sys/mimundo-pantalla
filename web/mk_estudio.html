@@ -5708,11 +5708,11 @@
       + '.etq-boxgrid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:8px;align-content:start}'
       + '.etq-boxit{position:relative;border:1px solid #e8edf3;border-radius:10px;overflow:hidden}'
       + '.etq-boxac{position:absolute;top:3px;right:3px;display:flex;gap:3px}.etq-boxac button{width:26px;height:26px;border:0;border-radius:6px;background:rgba(255,255,255,.92);cursor:pointer;font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,.2)}'
-      + '.etq-lbl{padding:8px;text-align:center;background:#fff}.etq-lbl.hot{background:#fff6da;outline:2px solid #f59e0b;outline-offset:-2px}'
-      + '.etq-nom{font:700 13px system-ui;line-height:1.15;max-height:2.4em;overflow:hidden}'
-      + '.etq-pr{font:900 24px system-ui;color:#12263F;margin:2px 0}.etq-lbl.hot .etq-pr{color:#b45309;font-size:28px}'
-      + '.etq-bxw{margin:2px 0}.etq-bc{width:100%;height:28px;display:block}.etq-bc rect{fill:#000}.etq-cod{font:600 11px monospace;letter-spacing:1px}'
-      + '.etq-fe{font-size:10px;color:#64748b}'
+      + '.etq-lbl{padding:8px;text-align:center;background:#fff;display:flex;flex-direction:column;justify-content:center}.etq-lbl.hot{background:#fff6da;outline:2px solid #f59e0b;outline-offset:-2px}'
+      + '.etq-pr{font:900 30px system-ui;color:#12263F;line-height:1}.etq-lbl.hot .etq-pr{color:#b45309;font-size:34px}'
+      + '.etq-nom{font:700 12px system-ui;line-height:1.12;max-height:2.3em;overflow:hidden;margin-top:3px}'
+      + '.etq-bxw{margin:4px 0 0}.etq-bc{width:100%;height:24px;display:block}.etq-bc rect{fill:#000}.etq-cod{font:600 10px monospace;letter-spacing:1px}'
+      + '.etq-fe{font-size:9px;color:#94a3b8}'
       + '#etq_print{display:none}'
       + '@media(max-width:760px){.etq-body{flex-direction:column;overflow:auto}.etq-ctrl{width:auto;max-width:none;border-right:0;border-bottom:1px solid #e8edf3}.etq-right{overflow:visible}.etq-boxgrid{overflow:visible}}'
       + '.dest-qty{display:flex;align-items:center;gap:6px;margin-top:6px}'
@@ -6202,11 +6202,14 @@
   }
   function etqFmt(iso) { if (!iso) return '—'; var d = new Date(iso); if (isNaN(d)) return '—'; return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); }
   function etqLabelHTML(p, hot) {
-    return '<div class="etq-lbl' + (hot ? ' hot' : '') + '"><div class="etq-nom">' + e(p.nom) + '</div>' +
+    // Jerarquía pedida: precio (grande, primero), descripción, código (chico, último)
+    return '<div class="etq-lbl' + (hot ? ' hot' : '') + '">' +
       '<div class="etq-pr">' + money(p.precio) + '</div>' +
-      '<div class="etq-bxw">' + barcodeSVG(p.cod, 28) + '<div class="etq-cod">' + e(p.cod) + '</div></div>' +
-      '<div class="etq-fe">Actualizado: ' + etqFmt(p.fecha) + '</div></div>';
+      '<div class="etq-nom">' + e(p.nom) + '</div>' +
+      '<div class="etq-bxw">' + barcodeSVG(p.cod, 24) + '<div class="etq-cod">' + e(p.cod) + '</div></div>' +
+      '<div class="etq-fe">Act: ' + etqFmt(p.fecha) + '</div></div>';
   }
+  function etqClamp(v, lo, hi) { return Math.max(lo, Math.min(v, hi)); }
   var ETQSIZES = [['3x8', '3 × 8 (24/hoja)'], ['2x8', '2 × 8 (16/hoja)'], ['4x10', '4 × 10 (40/hoja)'], ['5x8', '5 × 8 (40/hoja)'], ['media', 'Media hoja (2)'], ['completa', 'Hoja completa (1)']];
   var ETQMAP = { '2x8': [2, 8], '3x8': [3, 8], '4x10': [4, 10], '5x8': [5, 8], 'media': [1, 2], 'completa': [1, 1] };
   function etqBoxAdd(id) { if (!ETQ.box.some(function (b) { return b.id === id; })) ETQ.box.push({ id: id, resaltar: false }); }
@@ -6250,16 +6253,19 @@
     var page = ETQ.hoja === 'oficio' ? { w: 216, h: 330 } : { w: 210, h: 297 }, mL = 6, mT = 6;
     var cw = ((page.w - 2 * mL) / cols).toFixed(2), ch = ((page.h - 2 * mT) / rows).toFixed(2);
     var cells = ETQ.box.map(function (b) { var p = byId[b.id]; if (!p) return ''; return '<div class="cell" style="width:' + cw + 'mm;height:' + ch + 'mm">' + etqLabelHTML(p, b.resaltar) + '</div>'; }).join('');
+    // Auto-ajuste del contenido al tamaño de la etiqueta (tamaños en mm según alto de celda)
+    var fsPr = etqClamp(ch * 0.30, 3.0, 14).toFixed(2), fsNom = etqClamp(ch * 0.135, 1.9, 5).toFixed(2),
+      fsCod = etqClamp(ch * 0.075, 1.4, 3).toFixed(2), bcH = etqClamp(ch * 0.20, 3.5, 14).toFixed(2);
     var css = '*{margin:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
       '@page{size:' + (ETQ.hoja === 'oficio' ? '216mm 330mm' : 'A4') + ';margin:' + mT + 'mm ' + mL + 'mm}' +
       'body{display:flex;flex-wrap:wrap;align-content:flex-start;font-family:system-ui,Arial,sans-serif}' +
       '.cell{overflow:hidden;padding:1.2mm;display:flex}' +
-      '.etq-lbl{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;text-align:center;border:1px dashed #bbb;padding:4px}' +
+      '.etq-lbl{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;text-align:center;border:1px dashed #bbb;padding:1.5mm;overflow:hidden}' +
       '.etq-lbl.hot{background:#fff6da;border:1.5px solid #f59e0b}' +
-      '.etq-nom{font-weight:700;font-size:12px;line-height:1.1;max-height:2.3em;overflow:hidden}' +
-      '.etq-pr{font-weight:900;font-size:22px;color:#12263F;margin:3px 0}.etq-lbl.hot .etq-pr{color:#b45309;font-size:26px}' +
-      '.etq-bxw{margin:2px 0}.etq-bc{width:100%;height:26px;display:block}.etq-bc rect{fill:#000}' +
-      '.etq-cod{font:600 10px monospace;letter-spacing:1px}.etq-fe{font-size:9px;color:#555}' +
+      '.etq-pr{font-weight:900;font-size:' + fsPr + 'mm;color:#12263F;line-height:1}.etq-lbl.hot .etq-pr{color:#b45309}' +
+      '.etq-nom{font-weight:700;font-size:' + fsNom + 'mm;line-height:1.08;max-height:2.2em;overflow:hidden;margin-top:0.8mm}' +
+      '.etq-bxw{margin-top:0.8mm}.etq-bc{width:100%;height:' + bcH + 'mm;display:block}.etq-bc rect{fill:#000}' +
+      '.etq-cod{font-weight:600;font-size:' + fsCod + 'mm;font-family:monospace;letter-spacing:0.5px}.etq-fe{font-size:' + fsCod + 'mm;color:#555}' +
       '@media screen{body{background:#eef2f7}.cell{outline:1px solid #e2e8f0;background:#fff}.scr-hint{position:fixed;top:0;left:0;right:0;background:#12263F;color:#fff;padding:8px;text-align:center;font:600 13px system-ui;z-index:9}body{padding-top:40px}}' +
       '@media print{.scr-hint{display:none}}';
     return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Etiquetas de precios</title><style>' + css + '</style></head><body><div class="scr-hint">Si no se abre la impresión, tocá el menú ⋮ y elegí «Imprimir». Ahí podés elegir impresora o «Guardar como PDF».</div>' + cells + '<' + '/body></html>';
@@ -6304,7 +6310,97 @@
     doc.open(); doc.write(etqDocHTML()); doc.close();
     aviso('Tu app no permite imprimir directo. Abrí la tienda desde Chrome, o sacá captura de pantalla.', 0);
   }
-  function etqCompartir() { etqImprimir(); }
+  // ---- PDF (para APK/WebView y compartir por WhatsApp) ----
+  var _jspdfP = null;
+  function etqLoadJsPDF() {
+    if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve();
+    if (_jspdfP) return _jspdfP;
+    _jspdfP = new Promise(function (ok, ko) {
+      var s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+      s.onload = function () { (window.jspdf && window.jspdf.jsPDF) ? ok() : ko(new Error('jsPDF')); };
+      s.onerror = function () { ko(new Error('No se pudo cargar el generador de PDF (sin internet o bloqueado)')); };
+      document.head.appendChild(s);
+      setTimeout(function () { ko(new Error('El generador de PDF tardó demasiado')); }, 12000);
+    });
+    return _jspdfP;
+  }
+  function etqBarWidths(txt) {
+    txt = String(txt == null ? '' : txt); var codes = [104], sum = 104, i, v;
+    for (i = 0; i < txt.length; i++) { v = txt.charCodeAt(i) - 32; if (v < 0 || v > 94) v = 0; codes.push(v); sum += v * (i + 1); }
+    codes.push(sum % 103); codes.push(106);
+    var arr = [], c, k, pat; for (c = 0; c < codes.length; c++) { pat = C128[codes[c]] || C128[0]; for (k = 0; k < pat.length; k++) arr.push({ w: parseInt(pat[k], 10), black: (k % 2 === 0) }); }
+    return arr;
+  }
+  function etqDrawLabel(doc, p, hot, x, y, cw, ch) {
+    var padL = 1.4, cx = x + cw / 2, inW = cw - 2 * padL;
+    if (hot) { doc.setFillColor(255, 246, 218); doc.setDrawColor(245, 158, 11); doc.setLineWidth(0.4); doc.rect(x + 0.5, y + 0.5, cw - 1, ch - 1, 'FD'); }
+    else { doc.setDrawColor(200); doc.setLineWidth(0.1); doc.rect(x + 0.5, y + 0.5, cw - 1, ch - 1); }
+    // Precio (grande, arriba)
+    var prPt = etqClamp(ch * 0.85, 7, 90);
+    doc.setFont('helvetica', 'bold');
+    var precio = '' + money(p.precio);
+    for (; prPt > 6; prPt--) { doc.setFontSize(prPt); if (doc.getTextWidth(precio) <= inW) break; }
+    doc.setFontSize(prPt);
+    if (hot) doc.setTextColor(180, 83, 9); else doc.setTextColor(18, 38, 63);
+    var yPr = y + 1.2 + prPt * 0.3528 * 0.8;
+    doc.text(precio, cx, yPr, { align: 'center' });
+    // Descripción (medio)
+    var nomPt = etqClamp(ch * 0.40, 5, 36); doc.setFont('helvetica', 'normal'); doc.setFontSize(nomPt); doc.setTextColor(30, 41, 59);
+    var lines = doc.splitTextToSize('' + (p.nom || ''), inW).slice(0, 2);
+    var yN = yPr + prPt * 0.3528 * 0.55 + nomPt * 0.3528 * 0.9;
+    doc.text(lines, cx, yN, { align: 'center' });
+    // Código de barra (abajo) + número (chico)
+    var codPt = etqClamp(ch * 0.22, 4, 11), bcH = etqClamp(ch * 0.20, 3.5, 16);
+    var bars = etqBarWidths(p.cod), tot = 0, b; for (b = 0; b < bars.length; b++) tot += bars[b].w;
+    var mu = inW / tot, bx = x + padL, byTop = y + ch - 1.2 - codPt * 0.3528 - bcH;
+    doc.setFillColor(0, 0, 0);
+    for (b = 0; b < bars.length; b++) { if (bars[b].black) doc.rect(bx, byTop, bars[b].w * mu, bcH, 'F'); bx += bars[b].w * mu; }
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(codPt); doc.setTextColor(90, 90, 90);
+    doc.text('' + (p.cod || ''), cx, y + ch - 1.4, { align: 'center' });
+  }
+  async function etqPDF() {
+    await etqLoadJsPDF();
+    var JS = window.jspdf.jsPDF;
+    var fmt = ETQ.hoja === 'oficio' ? [216, 330] : 'a4';
+    var doc = new JS({ unit: 'mm', format: fmt, orientation: 'portrait', compress: true });
+    var pw = ETQ.hoja === 'oficio' ? 216 : 210, phh = ETQ.hoja === 'oficio' ? 330 : 297, mL = 6, mT = 6;
+    var m = ETQMAP[ETQ.size] || [3, 8], cols = m[0], rows = m[1];
+    var cw = (pw - 2 * mL) / cols, ch = (phh - 2 * mT) / rows, per = cols * rows;
+    var prods = etqProds(), byId = {}; prods.forEach(function (p) { byId[p.id] = p; });
+    var idx = 0;
+    ETQ.box.forEach(function (bx) {
+      var p = byId[bx.id]; if (!p) return;
+      var pos = idx % per; if (idx > 0 && pos === 0) doc.addPage(fmt, 'portrait');
+      var c = pos % cols, rr = Math.floor(pos / cols);
+      etqDrawLabel(doc, p, bx.resaltar, mL + c * cw, mT + rr * ch, cw, ch);
+      idx++;
+    });
+    return doc;
+  }
+  async function etqCompartir() {
+    if (!ETQ.box.length) { aviso('Agregá al menos una etiqueta', 1); return; }
+    aviso('Generando PDF…', 0);
+    var doc; try { doc = await etqPDF(); } catch (e) { aviso('No se pudo generar el PDF: ' + (e.message || e), 1); return; }
+    var blob = doc.output('blob'), nombre = 'etiquetas-precios.pdf';
+    var file = null; try { file = new File([blob], nombre, { type: 'application/pdf' }); } catch (e) { }
+    // 1) Compartir archivo (WhatsApp) si el dispositivo lo permite
+    try {
+      if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+        await navigator.share({ files: [file], title: 'Etiquetas de precios', text: 'Etiquetas de precios' });
+        return;
+      }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    // 2) Descargar el PDF (y avisar cómo mandarlo por WhatsApp)
+    try {
+      var url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = nombre; document.body.appendChild(a); a.click();
+      setTimeout(function () { try { URL.revokeObjectURL(url); a.remove(); } catch (e) { } }, 5000);
+      aviso('PDF listo. Abrí WhatsApp → 📎 Adjuntar → Documento → elegí «etiquetas-precios.pdf»', 0);
+    } catch (e) {
+      try { window.open(URL.createObjectURL(blob), '_blank'); } catch (x) { aviso('No se pudo generar el PDF', 1); }
+    }
+  }
   function etqAbrir() {
     if (document.getElementById('etq_ov')) return;
     css();
@@ -6324,8 +6420,9 @@
       '<div class="etq-right"><div class="etq-opts">' +
       '<label>Tamaño etiqueta<select id="etq_size">' + ETQSIZES.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === ETQ.size ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select></label>' +
       '<label>Hoja<select id="etq_hoja"><option value="A4"' + (ETQ.hoja === 'A4' ? ' selected' : '') + '>A4</option><option value="oficio"' + (ETQ.hoja === 'oficio' ? ' selected' : '') + '>Oficio</option></select></label>' +
-      '<button class="btn" id="etq_print_btn">🖨️ Imprimir</button><button class="btn ghost" id="etq_share">📤 Compartir / PDF</button><button class="btn ghost" id="etq_vaciar">Vaciar</button>' +
-      '</div><div class="etq-boxhd"><b>Etiquetas a imprimir (<span id="etq_n">0</span>)</b><span class="mut" style="font-size:12px">🔆 resalta el precio</span></div><div id="etq_box" class="etq-boxgrid"></div></div></div>';
+      '<button class="btn" id="etq_share">📄 PDF / WhatsApp</button><button class="btn ghost" id="etq_print_btn">🖨️ Imprimir</button><button class="btn ghost" id="etq_vaciar">Vaciar</button>' +
+      '</div><div class="mut" style="font-size:11px;margin-top:-2px">En el celular (app) usá <b>📄 PDF / WhatsApp</b>. «Imprimir» funciona desde la PC o Chrome.</div>' +
+      '<div class="etq-boxhd"><b>Etiquetas a imprimir (<span id="etq_n">0</span>)</b><span class="mut" style="font-size:12px">🔆 resalta el precio</span></div><div id="etq_box" class="etq-boxgrid"></div></div></div>';
     document.body.appendChild(ov);
     ov.querySelector('#etq_cerrar').onclick = function () { ov.remove(); };
     var addI = ov.querySelector('#etq_add');
