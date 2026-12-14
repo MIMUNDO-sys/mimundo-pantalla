@@ -608,31 +608,47 @@
       '@media print{.scr-hint{display:none}}';
     return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Etiquetas de precios</title><style>' + css + '</style></head><body><div class="scr-hint">Si no se abre la impresión, tocá el menú ⋮ y elegí «Imprimir». Ahí podés elegir impresora o «Guardar como PDF».</div>' + cells + '<' + '/body></html>';
   }
+  // Impresión por iframe oculto: funciona dentro del APK (WebView) y en navegadores.
+  // Dispara el menú de impresión de Android (elegís impresora o «Guardar como PDF»).
   function etqImprimir() {
     if (!ETQ.box.length) { aviso('Agregá al menos una etiqueta', 1); return; }
+    if (typeof window.print !== 'function') { etqPreview(); return; }
+    aviso('Preparando impresión…', 0);
     var html = etqDocHTML();
-    var w = null; try { w = window.open('', '_blank'); } catch (e) { }
-    if (w && w.document) {
-      try {
-        w.document.open(); w.document.write(html); w.document.close();
-        var go = function () { try { w.focus(); w.print(); } catch (e) { } };
-        if (w.document.readyState === 'complete') setTimeout(go, 400); else w.onload = function () { setTimeout(go, 400); };
-      } catch (e) { w = null; }
-    }
-    if (!w) {
-      // Fallback: impresión en la misma página (si el navegador bloquea pestañas nuevas)
-      var cont = document.getElementById('etq_print'); if (!cont) { cont = document.createElement('div'); cont.id = 'etq_print'; document.body.appendChild(cont); }
-      var m = ETQMAP[ETQ.size] || [3, 8], cols = m[0], rows = m[1];
-      var page = ETQ.hoja === 'oficio' ? { w: 216, h: 330 } : { w: 210, h: 297 }, mL = 6, mT = 6;
-      var cw = ((page.w - 2 * mL) / cols).toFixed(2), ch = ((page.h - 2 * mT) / rows).toFixed(2);
-      var prods = etqProds(), byId = {}; prods.forEach(function (p) { byId[p.id] = p; });
-      cont.innerHTML = ETQ.box.map(function (b) { var p = byId[b.id]; if (!p) return ''; return '<div class="etq-cell" style="width:' + cw + 'mm;height:' + ch + 'mm">' + etqLabelHTML(p, b.resaltar) + '</div>'; }).join('');
-      var st = document.getElementById('etq_print_css'); if (!st) { st = document.createElement('style'); st.id = 'etq_print_css'; document.head.appendChild(st); }
-      st.textContent = '@media print{@page{size:' + (ETQ.hoja === 'oficio' ? '216mm 330mm' : 'A4') + ';margin:' + mT + 'mm ' + mL + 'mm}html,body{height:auto!important;overflow:visible!important}body>*{display:none!important}#etq_print{display:flex!important;flex-wrap:wrap;align-content:flex-start}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.etq-cell{box-sizing:border-box;overflow:hidden;padding:1.2mm;display:flex}.etq-cell .etq-lbl{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;border:1px dashed #ccc}}';
-      setTimeout(function () { try { window.print(); } catch (x) { } }, 200);
-    }
+    try {
+      var old = document.getElementById('etq_ifr'); if (old) old.remove();
+      var f = document.createElement('iframe'); f.id = 'etq_ifr';
+      f.setAttribute('aria-hidden', 'true');
+      f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;opacity:0;border:0;z-index:-1';
+      document.body.appendChild(f);
+      var doc = f.contentDocument || (f.contentWindow && f.contentWindow.document);
+      if (!doc) { etqPreview(); return; }
+      doc.open(); doc.write(html); doc.close();
+      var done = false;
+      var fire = function () {
+        if (done) return; done = true;
+        try { f.contentWindow.focus(); f.contentWindow.print(); }
+        catch (e) { try { window.print(); } catch (x) { etqPreview(); } }
+      };
+      f.onload = function () { setTimeout(fire, 350); };
+      setTimeout(fire, 1500); // respaldo: si onload no dispara en el WebView
+      // Aviso de ayuda por si el WebView no tiene impresión habilitada
+      setTimeout(function () { aviso('Si no se abrió el menú de impresión, abrí la tienda desde Chrome para imprimir o guardar el PDF', 0); }, 2600);
+    } catch (e) { etqPreview(); }
   }
-  function etqCompartir() { etqImprimir(); aviso('En la impresión, elegí «Guardar como PDF» para compartir el archivo', 0); }
+  // Respaldo visible: muestra las etiquetas a pantalla completa para revisar/compartir por captura
+  function etqPreview() {
+    var old = document.getElementById('etq_prev'); if (old) old.remove();
+    var ov = document.createElement('div'); ov.id = 'etq_prev'; ov.className = 'vv-ov';
+    ov.innerHTML = '<div class="etq-bar"><b>Etiquetas (vista previa)</b><button class="etq-x" id="etq_prevx">✕</button></div>' +
+      '<div style="flex:1;min-height:0;overflow:auto;background:#eef2f7"><iframe id="etq_prevf" style="width:100%;height:100%;border:0;background:#fff"></iframe></div>';
+    document.body.appendChild(ov);
+    ov.querySelector('#etq_prevx').onclick = function () { ov.remove(); };
+    var f = ov.querySelector('#etq_prevf'); var doc = f.contentDocument || f.contentWindow.document;
+    doc.open(); doc.write(etqDocHTML()); doc.close();
+    aviso('Tu app no permite imprimir directo. Abrí la tienda desde Chrome, o sacá captura de pantalla.', 0);
+  }
+  function etqCompartir() { etqImprimir(); }
   function etqAbrir() {
     if (document.getElementById('etq_ov')) return;
     css();
