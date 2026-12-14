@@ -588,27 +588,51 @@
     box.querySelectorAll('[data-hot]').forEach(function (b) { b.onclick = function () { var i = +b.getAttribute('data-hot'); ETQ.box[i].resaltar = !ETQ.box[i].resaltar; etqRenderBox(); }; });
     box.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { ETQ.box.splice(+b.getAttribute('data-del'), 1); etqRenderBox(); }; });
   }
-  function etqImprimir() {
-    if (!ETQ.box.length) { aviso('Agregá al menos una etiqueta', 1); return; }
+  function etqDocHTML() {
     var prods = etqProds(), byId = {}; prods.forEach(function (p) { byId[p.id] = p; });
     var m = ETQMAP[ETQ.size] || [3, 8], cols = m[0], rows = m[1];
     var page = ETQ.hoja === 'oficio' ? { w: 216, h: 330 } : { w: 210, h: 297 }, mL = 6, mT = 6;
     var cw = ((page.w - 2 * mL) / cols).toFixed(2), ch = ((page.h - 2 * mT) / rows).toFixed(2);
-    var cells = ETQ.box.map(function (b) { var p = byId[b.id]; if (!p) return ''; return '<div class="etq-cell" style="width:' + cw + 'mm;height:' + ch + 'mm">' + etqLabelHTML(p, b.resaltar) + '</div>'; }).join('');
-    var cont = document.getElementById('etq_print'); if (!cont) { cont = document.createElement('div'); cont.id = 'etq_print'; document.body.appendChild(cont); }
-    cont.innerHTML = cells;
-    var st = document.getElementById('etq_print_css'); if (!st) { st = document.createElement('style'); st.id = 'etq_print_css'; document.head.appendChild(st); }
-    st.textContent = '@media print{@page{size:' + (ETQ.hoja === 'oficio' ? '216mm 330mm' : 'A4') + ';margin:' + mT + 'mm ' + mL + 'mm}' +
-      'body>*{display:none!important}#etq_print{display:flex!important;flex-wrap:wrap;align-content:flex-start}' +
-      '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-      '.etq-cell{box-sizing:border-box;overflow:hidden;padding:1.2mm;display:flex}.etq-cell .etq-lbl{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;border:1px dashed #ccc}' +
-      '}';
-    setTimeout(function () { try { window.print(); } catch (x) { } }, 180);
+    var cells = ETQ.box.map(function (b) { var p = byId[b.id]; if (!p) return ''; return '<div class="cell" style="width:' + cw + 'mm;height:' + ch + 'mm">' + etqLabelHTML(p, b.resaltar) + '</div>'; }).join('');
+    var css = '*{margin:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      '@page{size:' + (ETQ.hoja === 'oficio' ? '216mm 330mm' : 'A4') + ';margin:' + mT + 'mm ' + mL + 'mm}' +
+      'body{display:flex;flex-wrap:wrap;align-content:flex-start;font-family:system-ui,Arial,sans-serif}' +
+      '.cell{overflow:hidden;padding:1.2mm;display:flex}' +
+      '.etq-lbl{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;text-align:center;border:1px dashed #bbb;padding:4px}' +
+      '.etq-lbl.hot{background:#fff6da;border:1.5px solid #f59e0b}' +
+      '.etq-nom{font-weight:700;font-size:12px;line-height:1.1;max-height:2.3em;overflow:hidden}' +
+      '.etq-pr{font-weight:900;font-size:22px;color:#12263F;margin:3px 0}.etq-lbl.hot .etq-pr{color:#b45309;font-size:26px}' +
+      '.etq-bxw{margin:2px 0}.etq-bc{width:100%;height:26px;display:block}.etq-bc rect{fill:#000}' +
+      '.etq-cod{font:600 10px monospace;letter-spacing:1px}.etq-fe{font-size:9px;color:#555}' +
+      '@media screen{body{background:#eef2f7}.cell{outline:1px solid #e2e8f0;background:#fff}.scr-hint{position:fixed;top:0;left:0;right:0;background:#12263F;color:#fff;padding:8px;text-align:center;font:600 13px system-ui;z-index:9}body{padding-top:40px}}' +
+      '@media print{.scr-hint{display:none}}';
+    return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Etiquetas de precios</title><style>' + css + '</style></head><body><div class="scr-hint">Si no se abre la impresión, tocá el menú ⋮ y elegí «Imprimir». Ahí podés elegir impresora o «Guardar como PDF».</div>' + cells + '<' + '/body></html>';
   }
-  function etqCompartir() {
-    try { if (navigator.share) { navigator.share({ title: 'Etiquetas de precios', text: 'Etiquetas de precios (' + ETQ.box.length + ' productos). Imprimí o guardá como PDF.' }).catch(function () { }); return; } } catch (e) { }
-    aviso('Para compartir, usá 🖨️ Imprimir → «Guardar como PDF»', 0); etqImprimir();
+  function etqImprimir() {
+    if (!ETQ.box.length) { aviso('Agregá al menos una etiqueta', 1); return; }
+    var html = etqDocHTML();
+    var w = null; try { w = window.open('', '_blank'); } catch (e) { }
+    if (w && w.document) {
+      try {
+        w.document.open(); w.document.write(html); w.document.close();
+        var go = function () { try { w.focus(); w.print(); } catch (e) { } };
+        if (w.document.readyState === 'complete') setTimeout(go, 400); else w.onload = function () { setTimeout(go, 400); };
+      } catch (e) { w = null; }
+    }
+    if (!w) {
+      // Fallback: impresión en la misma página (si el navegador bloquea pestañas nuevas)
+      var cont = document.getElementById('etq_print'); if (!cont) { cont = document.createElement('div'); cont.id = 'etq_print'; document.body.appendChild(cont); }
+      var m = ETQMAP[ETQ.size] || [3, 8], cols = m[0], rows = m[1];
+      var page = ETQ.hoja === 'oficio' ? { w: 216, h: 330 } : { w: 210, h: 297 }, mL = 6, mT = 6;
+      var cw = ((page.w - 2 * mL) / cols).toFixed(2), ch = ((page.h - 2 * mT) / rows).toFixed(2);
+      var prods = etqProds(), byId = {}; prods.forEach(function (p) { byId[p.id] = p; });
+      cont.innerHTML = ETQ.box.map(function (b) { var p = byId[b.id]; if (!p) return ''; return '<div class="etq-cell" style="width:' + cw + 'mm;height:' + ch + 'mm">' + etqLabelHTML(p, b.resaltar) + '</div>'; }).join('');
+      var st = document.getElementById('etq_print_css'); if (!st) { st = document.createElement('style'); st.id = 'etq_print_css'; document.head.appendChild(st); }
+      st.textContent = '@media print{@page{size:' + (ETQ.hoja === 'oficio' ? '216mm 330mm' : 'A4') + ';margin:' + mT + 'mm ' + mL + 'mm}html,body{height:auto!important;overflow:visible!important}body>*{display:none!important}#etq_print{display:flex!important;flex-wrap:wrap;align-content:flex-start}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.etq-cell{box-sizing:border-box;overflow:hidden;padding:1.2mm;display:flex}.etq-cell .etq-lbl{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;border:1px dashed #ccc}}';
+      setTimeout(function () { try { window.print(); } catch (x) { } }, 200);
+    }
   }
+  function etqCompartir() { etqImprimir(); aviso('En la impresión, elegí «Guardar como PDF» para compartir el archivo', 0); }
   function etqAbrir() {
     if (document.getElementById('etq_ov')) return;
     css();
