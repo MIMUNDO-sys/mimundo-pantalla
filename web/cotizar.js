@@ -59,6 +59,22 @@
       + '.etq-fe{font-size:9px;color:#94a3b8}'
       + '#etq_print{display:none}'
       + '@media(max-width:760px){.etq-body{flex-direction:column;overflow:auto}.etq-ctrl{width:auto;max-width:none;border-right:0;border-bottom:1px solid #e8edf3}.etq-right{overflow:visible}.etq-boxgrid{overflow:visible}}'
+      // ---- Monitoreo ----
+      + '.mon-ov{position:fixed;inset:0;z-index:99998;background:#f8fafc;display:flex;flex-direction:column}'
+      + '.mon-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#12263F;color:#fff;flex:none;font-size:16px}'
+      + '.mon-bar .mut2{font-size:12px;color:#cbd5e1;font-weight:400}'
+      + '.mon-x{width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:15px;cursor:pointer}'
+      + '.mon-btn{border:0;color:#fff;border-radius:9px;padding:8px 12px;font-weight:700;cursor:pointer;background:rgba(255,255,255,.16)}'
+      + '.mon-body{flex:1;min-height:0;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:16px}'
+      + '.mon-h{font:800 15px system-ui;color:#12263F;margin:0 0 8px}'
+      + '.mon-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}'
+      + '.mon-card{border:1px solid #e2e8f0;border-left:5px solid #94a3b8;border-radius:12px;padding:10px 12px;background:#fff}'
+      + '.mon-card.up{border-left-color:#16a34a}.mon-card.down{border-left-color:#dc2626}.mon-card.checking{border-left-color:#f59e0b}'
+      + '.mon-card .mon-nom{font:700 13px system-ui;color:#334155}.mon-card .mon-val{font:800 15px system-ui;margin-top:5px;color:#12263F}.mon-card .mon-val small{font-weight:600;color:#64748b;font-size:12px}'
+      + '.mon-mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}'
+      + '.mon-m{border:1px solid #e2e8f0;border-radius:12px;padding:12px 8px;background:#fff;text-align:center}.mon-m b{display:block;font:900 26px system-ui;color:#12263F}.mon-m span{font-size:12px;color:#64748b}'
+      + '.mon-actbox{border:1px solid #e8edf3;border-radius:12px;background:#fff;overflow:hidden}'
+      + '.mon-arow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid #f1f5f9;font-size:13px}.mon-arow:last-child{border-bottom:0}.mon-arow b{color:#12263F}'
       + '.dest-qty{display:flex;align-items:center;gap:6px;margin-top:6px}'
       + '.dest-qty button{width:30px;height:30px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;font:800 16px system-ui;line-height:1;cursor:pointer;color:#12263F}'
       + '.dest-qty input{width:42px;height:30px;text-align:center;border:1px solid #cbd5e1;border-radius:8px;font:800 14px system-ui}'
@@ -799,4 +815,89 @@
     } catch (e) { }
   }
   setInterval(etqBoton, 2500); setTimeout(etqBoton, 900);
+
+  // ===================== 📊 MONITOREO (panel admin) =====================
+  // Chequeos en vivo SIN claves: no se guarda ninguna credencial de Neon ni token de Cloudflare en la app.
+  var MON_MOTOR = 'https://mimundo-api.mimundo-154.workers.dev/rpc';
+  var MON_IV = null;
+  function monPing(url, opts) {
+    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    return fetch(url, Object.assign({ cache: 'no-store' }, opts || {})).then(
+      function (r) { return { ok: true, ms: Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - t0), code: r.status }; },
+      function () { return { ok: false, ms: Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - t0) }; }
+    );
+  }
+  function monFmtDT(iso) { if (!iso) return '—'; var d = new Date(iso); if (isNaN(d)) return '' + iso; return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function monSetCard(id, res) {
+    var ov = document.getElementById('mon_ov'); if (!ov) return; var el = ov.querySelector('#mon_' + id); if (!el) return;
+    el.className = 'mon-card ' + (res.ok ? 'up' : 'down');
+    var v = el.querySelector('.mon-val'); if (v) v.innerHTML = (res.ok ? '✅ En línea' : '❌ Sin respuesta') + ' <small>' + res.ms + ' ms</small>';
+  }
+  function monMetrics() {
+    var ov = document.getElementById('mon_ov'); if (!ov) return;
+    var prod = ((S && S.tienda && S.tienda.productos) || []).length;
+    var pe = ov.querySelector('#mon_m_prod'); if (pe) pe.textContent = prod || '—';
+    var note = ov.querySelector('#mon_metrics_note');
+    if (S && S.token && typeof call === 'function') {
+      if (note) note.textContent = '';
+      var fill = function (sel, arr) { var el = ov.querySelector(sel); if (el) el.textContent = Array.isArray(arr) ? arr.length : '—'; };
+      call('listar', S.token, 'Tiendas').then(function (L) { fill('#mon_m_tiendas', L); }, function () { });
+      call('listar', S.token, 'Usuarios').then(function (L) { fill('#mon_m_users', L); }, function () { });
+      call('listar', S.token, 'Pedidos').then(function (L) { fill('#mon_m_ped', L); monActividad(L); }, function () { });
+    } else if (note) { note.textContent = 'Iniciá sesión como administrador para ver las métricas y la actividad reciente.'; }
+  }
+  function monActividad(ped) {
+    var ov = document.getElementById('mon_ov'); if (!ov) return; var box = ov.querySelector('#mon_act'); if (!box) return;
+    var arr = (ped || []).slice().sort(function (a, b) { return new Date(b.Fecha) - new Date(a.Fecha); }).slice(0, 8);
+    box.innerHTML = arr.length ? arr.map(function (p) { return '<div class="mon-arow"><span>' + monFmtDT(p.Fecha) + '</span><b>' + (p.Total != null ? money(p.Total) : '') + '</b><span class="mut">' + e(p.Estado || p.Cliente || '') + '</span></div>'; }).join('') : '<p class="mut" style="padding:6px">Sin pedidos recientes.</p>';
+  }
+  function monRun() {
+    var ov = document.getElementById('mon_ov'); if (!ov) return;
+    var now = new Date(); var te = ov.querySelector('#mon_time'); if (te) te.textContent = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2) + ':' + ('0' + now.getSeconds()).slice(-2);
+    var checks = [
+      { id: 'sitio', run: function () { return monPing(location.origin + '/app?mon=' + Date.now(), { method: 'HEAD' }); } },
+      { id: 'motor', run: function () { return monPing(MON_MOTOR, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fn: '__ping', args: [] }) }); } },
+      { id: 'neon', run: function () { var t0 = (window.performance && performance.now) ? performance.now() : Date.now(); return (typeof api === 'function' ? api('destPortada') : Promise.reject()).then(function () { return { ok: true, ms: Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - t0) }; }, function () { return { ok: false, ms: Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - t0) }; }); } }
+    ];
+    checks.forEach(function (c) { var el = ov.querySelector('#mon_' + c.id); if (el) { el.className = 'mon-card checking'; var v = el.querySelector('.mon-val'); if (v) v.textContent = '⏳ verificando…'; } c.run().then(function (res) { monSetCard(c.id, res); }); });
+    monMetrics();
+  }
+  function monAbrir() {
+    if (document.getElementById('mon_ov')) return;
+    css();
+    var ov = document.createElement('div'); ov.className = 'mon-ov'; ov.id = 'mon_ov';
+    ov.innerHTML = '<div class="mon-bar"><div><b>📊 Monitoreo del sistema</b><div class="mut2">Última verificación: <span id="mon_time">—</span></div></div><div style="display:flex;gap:8px"><button class="mon-btn" id="mon_ref">🔄 Actualizar</button><button class="mon-x" id="mon_x" aria-label="Cerrar">✕</button></div></div>' +
+      '<div class="mon-body">' +
+      '<div><div class="mon-h">Estado de los servicios</div><div class="mon-grid">' +
+      '<div class="mon-card checking" id="mon_sitio"><div class="mon-nom">🌐 Sitio web (CDN Cloudflare)</div><div class="mon-val">—</div></div>' +
+      '<div class="mon-card checking" id="mon_motor"><div class="mon-nom">⚙️ Motor API (Cloudflare Worker)</div><div class="mon-val">—</div></div>' +
+      '<div class="mon-card checking" id="mon_neon"><div class="mon-nom">🗄️ Base de datos (Neon)</div><div class="mon-val">—</div></div>' +
+      '<div class="mon-card up" id="mon_app"><div class="mon-nom">📱 Aplicación</div><div class="mon-val">✅ Cargada</div></div>' +
+      '</div></div>' +
+      '<div><div class="mon-h">Métricas del sistema</div><div class="mon-mgrid">' +
+      '<div class="mon-m"><b id="mon_m_prod">—</b><span>Productos</span></div>' +
+      '<div class="mon-m"><b id="mon_m_tiendas">—</b><span>Tiendas</span></div>' +
+      '<div class="mon-m"><b id="mon_m_ped">—</b><span>Pedidos</span></div>' +
+      '<div class="mon-m"><b id="mon_m_users">—</b><span>Usuarios</span></div>' +
+      '</div><div class="mut" id="mon_metrics_note" style="font-size:12px;margin-top:6px"></div></div>' +
+      '<div><div class="mon-h">Actividad reciente (pedidos)</div><div id="mon_act" class="mon-actbox"><p class="mut" style="padding:6px">Cargando…</p></div></div>' +
+      '</div>';
+    document.body.appendChild(ov);
+    ov.querySelector('#mon_x').onclick = function () { if (MON_IV) { clearInterval(MON_IV); MON_IV = null; } ov.remove(); };
+    ov.querySelector('#mon_ref').onclick = monRun;
+    monRun();
+    if (MON_IV) clearInterval(MON_IV);
+    MON_IV = setInterval(function () { if (document.getElementById('mon_ov')) monRun(); else { clearInterval(MON_IV); MON_IV = null; } }, 30000);
+  }
+  function monBoton() {
+    try {
+      var btns = [].slice.call(document.querySelectorAll('button, a'));
+      var ref = btns.find(function (b) { return /Soporte remoto|Tomar pedido|Módulos y pagos|Abonos/.test(b.textContent || ''); });
+      if (!ref || !ref.parentNode) return;
+      var cont = ref.parentNode; if (cont.querySelector('.mon-open')) return;
+      var b = document.createElement('button'); b.className = (ref.className || 'btn') + ' mon-open'; b.type = 'button'; b.textContent = '📊 Monitoreo';
+      b.onclick = monAbrir; cont.appendChild(b);
+    } catch (e) { }
+  }
+  setInterval(monBoton, 2500); setTimeout(monBoton, 1000);
 })();
