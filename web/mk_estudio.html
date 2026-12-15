@@ -5731,6 +5731,15 @@
       + '.mon-m{border:1px solid #e2e8f0;border-radius:12px;padding:12px 8px;background:#fff;text-align:center}.mon-m b{display:block;font:900 26px system-ui;color:#12263F}.mon-m span{font-size:12px;color:#64748b}'
       + '.mon-actbox{border:1px solid #e8edf3;border-radius:12px;background:#fff;overflow:hidden}'
       + '.mon-arow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid #f1f5f9;font-size:13px}.mon-arow:last-child{border-bottom:0}.mon-arow b{color:#12263F}'
+      + '.mon-aviso{padding:9px 12px;border-radius:10px;background:#fef3c7;color:#92400e;font-weight:700;font-size:13px;margin-bottom:10px}.mon-aviso.ok{background:#dcfce7;color:#166534}'
+      + '.mon-srvbox{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}'
+      + '.mon-srv{border:1px solid #e2e8f0;border-left:5px solid #94a3b8;border-radius:12px;padding:10px 12px;background:#fff}'
+      + '.mon-srv.ok{border-left-color:#16a34a}.mon-srv.warn{border-left-color:#f59e0b}.mon-srv.alert{border-left-color:#dc2626}'
+      + '.mon-srv-h{display:flex;justify-content:space-between;align-items:center;gap:8px}.mon-srv-h b{font:700 13px system-ui;color:#12263F}'
+      + '.mon-badge{font-size:11px;font-weight:700;color:#334155;background:#f1f5f9;border-radius:999px;padding:2px 8px;white-space:nowrap}'
+      + '.mon-srv-u{font-size:12px;color:#475569;margin:4px 0}'
+      + '.mon-srv-l{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;color:#334155;flex-wrap:wrap}'
+      + '.mon-srv-n{font-size:12px;color:#475569;margin-top:5px;line-height:1.3}'
       + '.dest-qty{display:flex;align-items:center;gap:6px;margin-top:6px}'
       + '.dest-qty button{width:30px;height:30px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;font:800 16px system-ui;line-height:1;cursor:pointer;color:#12263F}'
       + '.dest-qty input{width:42px;height:30px;text-align:center;border:1px solid #cbd5e1;border-radius:8px;font:800 14px system-ui}'
@@ -6489,23 +6498,27 @@
     el.className = 'mon-card ' + (res.ok ? 'up' : 'down');
     var v = el.querySelector('.mon-val'); if (v) v.innerHTML = (res.ok ? '✅ En línea' : '❌ Sin respuesta') + ' <small>' + res.ms + ' ms</small>';
   }
-  function monMetrics() {
-    var ov = document.getElementById('mon_ov'); if (!ov) return;
-    var prod = ((S && S.tienda && S.tienda.productos) || []).length;
-    var pe = ov.querySelector('#mon_m_prod'); if (pe) pe.textContent = prod || '—';
-    var note = ov.querySelector('#mon_metrics_note');
-    if (S && S.token && typeof call === 'function') {
-      if (note) note.textContent = '';
-      var fill = function (sel, arr) { var el = ov.querySelector(sel); if (el) el.textContent = Array.isArray(arr) ? arr.length : '—'; };
-      call('listar', S.token, 'Tiendas').then(function (L) { fill('#mon_m_tiendas', L); }, function () { });
-      call('listar', S.token, 'Usuarios').then(function (L) { fill('#mon_m_users', L); }, function () { });
-      call('listar', S.token, 'Pedidos').then(function (L) { fill('#mon_m_ped', L); monActividad(L); }, function () { });
-    } else if (note) { note.textContent = 'Iniciá sesión como administrador para ver las métricas y la actividad reciente.'; }
-  }
-  function monActividad(ped) {
-    var ov = document.getElementById('mon_ov'); if (!ov) return; var box = ov.querySelector('#mon_act'); if (!box) return;
-    var arr = (ped || []).slice().sort(function (a, b) { return new Date(b.Fecha) - new Date(a.Fecha); }).slice(0, 8);
-    box.innerHTML = arr.length ? arr.map(function (p) { return '<div class="mon-arow"><span>' + monFmtDT(p.Fecha) + '</span><b>' + (p.Total != null ? money(p.Total) : '') + '</b><span class="mut">' + e(p.Estado || p.Cliente || '') + '</span></div>'; }).join('') : '<p class="mut" style="padding:6px">Sin pedidos recientes.</p>';
+  // Inventario de servicios/herramientas: plan, versión, gratis/pago y aviso de escalado.
+  // Referencia (revisión 15/12/2026). El consumo en vivo se ve en cada panel (Neon/Cloudflare).
+  var MON_SERVICIOS = [
+    { n: '🗄️ Neon (PostgreSQL)', uso: 'Base de datos: destacados, cotizaciones, etiquetas', plan: 'Gratis (Free)', lim: '~190 hs de cómputo/mes · 0,5 GB', est: 'warn', nota: 'Al 15/12: ~92 hs (~48% del mes) y 0,04 GB. Va bien, pero si el uso sigue subiendo conviene pasar a Launch (US$19/mes).' },
+    { n: '☁️ Cloudflare — Sitio (Pages)', uso: 'Entrega del sitio por CDN', plan: 'Gratis (Free)', lim: 'Ancho de banda ilimitado en Free', est: 'ok', nota: 'El plan gratuito alcanza para el tráfico actual.' },
+    { n: '⚙️ Cloudflare — Motor (Worker)', uso: 'API «mimundo-api»: puente a la base y al backend', plan: 'Gratis (Free)', lim: '100.000 solicitudes/día', est: 'ok', nota: 'Si superás 100k solicitudes diarias, pasar a Workers Paid (US$5/mes). Verificá el conteo en el panel de Cloudflare.' },
+    { n: '🤖 Cloudflare — IA (Workers AI)', uso: 'Funciones con inteligencia artificial', plan: 'Gratis con cupo', lim: 'Cupo diario gratis de «neurons»', est: 'ok', nota: 'Gratis hasta el cupo diario; si lo superás se cobra por uso. Revisá el consumo de IA en Cloudflare → Workers AI.' },
+    { n: '📜 Google Apps Script', uso: 'Backend: lógica del sistema y planillas', plan: 'Gratis', lim: '200 versiones por proyecto · cuotas diarias de Google', est: 'alert', nota: 'El proyecto va por ~188/200 versiones. Conviene limpiar versiones viejas pronto (Historial del proyecto) para no quedarte sin margen.' },
+    { n: '📊 Google Sheets', uso: 'Datos del sistema (productos, pedidos, usuarios)', plan: 'Gratis', lim: '~10 millones de celdas por planilla', est: 'ok', nota: 'Sin problemas para el volumen actual.' }
+  ];
+  function monServicios() {
+    var ov = document.getElementById('mon_ov'); if (!ov) return; var box = ov.querySelector('#mon_srv'); if (!box) return;
+    var ico = { ok: '🟢', warn: '🟡', alert: '🔴' }, txt = { ok: 'Dentro del plan gratuito', warn: 'Vigilar — acercándose al límite', alert: 'Requiere acción pronto' };
+    var hayAviso = MON_SERVICIOS.some(function (s) { return s.est !== 'ok'; });
+    box.innerHTML = (hayAviso ? '<div class="mon-aviso">⚠️ Hay servicios que conviene revisar o escalar (ver 🟡 y 🔴 abajo).</div>' : '<div class="mon-aviso ok">✅ Todos los servicios están dentro del plan gratuito.</div>') +
+      MON_SERVICIOS.map(function (s) {
+        return '<div class="mon-srv ' + s.est + '"><div class="mon-srv-h"><b>' + s.n + '</b><span class="mon-badge">' + s.plan + '</span></div>' +
+          '<div class="mon-srv-u">' + e(s.uso) + '</div>' +
+          '<div class="mon-srv-l"><span>' + ico[s.est] + ' ' + txt[s.est] + '</span><span class="mut">Límite: ' + e(s.lim) + '</span></div>' +
+          '<div class="mon-srv-n">' + e(s.nota) + '</div></div>';
+      }).join('');
   }
   function monRun() {
     var ov = document.getElementById('mon_ov'); if (!ov) return;
@@ -6516,7 +6529,7 @@
       { id: 'neon', run: function () { var t0 = (window.performance && performance.now) ? performance.now() : Date.now(); return (typeof api === 'function' ? api('destPortada') : Promise.reject()).then(function () { return { ok: true, ms: Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - t0) }; }, function () { return { ok: false, ms: Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - t0) }; }); } }
     ];
     checks.forEach(function (c) { var el = ov.querySelector('#mon_' + c.id); if (el) { el.className = 'mon-card checking'; var v = el.querySelector('.mon-val'); if (v) v.textContent = '⏳ verificando…'; } c.run().then(function (res) { monSetCard(c.id, res); }); });
-    monMetrics();
+    monServicios();
   }
   function monAbrir() {
     if (document.getElementById('mon_ov')) return;
@@ -6530,13 +6543,8 @@
       '<div class="mon-card checking" id="mon_neon"><div class="mon-nom">🗄️ Base de datos (Neon)</div><div class="mon-val">—</div></div>' +
       '<div class="mon-card up" id="mon_app"><div class="mon-nom">📱 Aplicación</div><div class="mon-val">✅ Cargada</div></div>' +
       '</div></div>' +
-      '<div><div class="mon-h">Métricas del sistema</div><div class="mon-mgrid">' +
-      '<div class="mon-m"><b id="mon_m_prod">—</b><span>Productos</span></div>' +
-      '<div class="mon-m"><b id="mon_m_tiendas">—</b><span>Tiendas</span></div>' +
-      '<div class="mon-m"><b id="mon_m_ped">—</b><span>Pedidos</span></div>' +
-      '<div class="mon-m"><b id="mon_m_users">—</b><span>Usuarios</span></div>' +
-      '</div><div class="mut" id="mon_metrics_note" style="font-size:12px;margin-top:6px"></div></div>' +
-      '<div><div class="mon-h">Actividad reciente (pedidos)</div><div id="mon_act" class="mon-actbox"><p class="mut" style="padding:6px">Cargando…</p></div></div>' +
+      '<div><div class="mon-h">Servicios, planes y versiones</div><div id="mon_srv" class="mon-srvbox"></div>' +
+      '<div class="mut" style="font-size:11px;margin-top:8px">Referencia (última revisión 15/12/2026). El consumo exacto y en vivo se ve en cada panel: Neon y Cloudflare. No se guarda ninguna clave de esos servicios dentro de la app.</div></div>' +
       '</div>';
     document.body.appendChild(ov);
     ov.querySelector('#mon_x').onclick = function () { if (MON_IV) { clearInterval(MON_IV); MON_IV = null; } ov.remove(); };
@@ -6547,11 +6555,11 @@
   }
   function monBoton() {
     try {
-      var btns = [].slice.call(document.querySelectorAll('button, a'));
-      var ref = btns.find(function (b) { return /Soporte remoto|Tomar pedido|Módulos y pagos|Abonos/.test(b.textContent || ''); });
+      // El Monitoreo va DENTRO del panel del Creador (junto al botón Directorio), no en el panel admin.
+      var ref = document.getElementById('dir_cr');
       if (!ref || !ref.parentNode) return;
       var cont = ref.parentNode; if (cont.querySelector('.mon-open')) return;
-      var b = document.createElement('button'); b.className = (ref.className || 'btn') + ' mon-open'; b.type = 'button'; b.textContent = '📊 Monitoreo';
+      var b = document.createElement('button'); b.className = (ref.className || 'btn sm ghost') + ' mon-open'; b.type = 'button'; b.textContent = '📊 Monitoreo';
       b.onclick = monAbrir; cont.appendChild(b);
     } catch (e) { }
   }
