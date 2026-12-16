@@ -6564,5 +6564,150 @@
     } catch (e) { }
   }
   setInterval(monBoton, 2500); setTimeout(monBoton, 1000);
+
+  /* ===================== CARGA MANUAL DE COMPRAS ===================== */
+  var CMP = { rows: [] };
+  function cmpProds() { return (S && S.tienda && S.tienda.productos) || []; }
+  function cmpFindProd(q) {
+    q = String(q || '').trim().toLowerCase(); if (!q) return null;
+    var arr = cmpProds();
+    return arr.find(function (p) { return String(p.Codigo || '').toLowerCase() === q; })
+      || arr.find(function (p) { return String(p.ID || '').toLowerCase() === q; })
+      || arr.find(function (p) { return String(p.Nombre || '').toLowerCase() === q; })
+      || arr.find(function (p) { return String(p.Nombre || '').toLowerCase().indexOf(q) >= 0; }) || null;
+  }
+  function cmpProvs() {
+    var C = ETQCOMP || [];
+    return Array.from(new Set(C.map(function (r) { return r.Proveedor; }).filter(Boolean))).sort();
+  }
+  function cmpBlank() { return { pid: '', cod: '', nom: '', cant: 1, costo: 0, iva: 21 }; }
+  function cmpCalc(r) { var base = (Number(r.cant) || 0) * (Number(r.costo) || 0); var imp = base * (Number(r.iva) || 0) / 100; return { base: base, imp: imp, tot: base + imp }; }
+  function cmpTotals() {
+    var neto = 0, iva = 0; CMP.rows.forEach(function (r) { var c = cmpCalc(r); neto += c.base; iva += c.imp; });
+    var ov = document.getElementById('cmp_ov'); var perc = ov ? (Number(ov.querySelector('#cmp_perc').value) || 0) : 0;
+    var percImp = neto * perc / 100; return { neto: neto, iva: iva, perc: percImp, total: neto + iva + percImp };
+  }
+  function cmpRenderRows() {
+    var tb = document.getElementById('cmp_rows'); if (!tb) return; tb.innerHTML = '';
+    CMP.rows.forEach(function (r, i) {
+      var c = cmpCalc(r);
+      var tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td style="text-align:center;color:#666">' + (i + 1) + '</td>' +
+        '<td><input list="cmp_prodlist" value="' + e(r.cod || r.nom) + '" data-i="' + i + '" class="cmp_prod" style="width:100%;border:1px solid #d8d8cf;border-radius:5px;padding:5px"></td>' +
+        '<td style="background:#a6e6df"><input type="number" value="' + r.cant + '" data-i="' + i + '" class="cmp_cant" style="width:70px;border:none;background:transparent;text-align:center;padding:5px;font-weight:700"></td>' +
+        '<td><input type="number" step="0.01" value="' + r.costo + '" data-i="' + i + '" class="cmp_costo" style="width:100px;border:1px solid #d8d8cf;border-radius:5px;padding:5px;text-align:right"></td>' +
+        '<td style="text-align:center"><select data-i="' + i + '" class="cmp_iva" style="padding:4px;border:1px solid #ccc;border-radius:4px">' + [21, 10.5, 27, 0].map(function (o) { return '<option value="' + o + '"' + (o == r.iva ? ' selected' : '') + '>' + o + '%</option>'; }).join('') + '</select></td>' +
+        '<td style="text-align:right;font-weight:700;color:#13379b">' + money(c.base) + '</td>' +
+        '<td style="text-align:right;color:#c81818">' + money(c.imp) + '</td>' +
+        '<td style="text-align:right;font-weight:700">' + money(c.tot) + '</td>' +
+        '<td style="text-align:center"><button data-i="' + i + '" class="cmp_del" style="background:#f3d6d6;border:none;border-radius:5px;color:#b91c1c;font-weight:700;padding:4px 8px;cursor:pointer">✕</button></td>';
+      tb.appendChild(tr);
+    });
+    cmpRenderTot();
+  }
+  function cmpRenderTot() {
+    var t = cmpTotals();
+    var set = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
+    set('cmp_tn', money(t.neto)); set('cmp_ti', money(t.iva)); set('cmp_tp', money(t.perc)); set('cmp_tt', money(t.total));
+    set('cmp_cnt', CMP.rows.length);
+  }
+  function cmpBindRows() {
+    var tb = document.getElementById('cmp_rows'); if (!tb) return;
+    tb.querySelectorAll('.cmp_prod').forEach(function (inp) {
+      inp.onchange = function () { var i = +this.dataset.i; var p = cmpFindProd(this.value); if (p) { CMP.rows[i].pid = p.ID; CMP.rows[i].cod = p.Codigo || p.ID; CMP.rows[i].nom = p.Nombre; if (!Number(CMP.rows[i].costo)) CMP.rows[i].costo = Number(p.PrecioUnidad) || 0; } else { CMP.rows[i].pid = ''; CMP.rows[i].nom = this.value; } cmpRenderRows(); cmpBindRows(); };
+    });
+    tb.querySelectorAll('.cmp_cant').forEach(function (inp) { inp.oninput = function () { CMP.rows[+this.dataset.i].cant = Number(this.value) || 0; cmpRenderTot(); }; });
+    tb.querySelectorAll('.cmp_costo').forEach(function (inp) { inp.oninput = function () { CMP.rows[+this.dataset.i].costo = Number(this.value) || 0; cmpRenderTot(); }; });
+    tb.querySelectorAll('.cmp_iva').forEach(function (sel) { sel.onchange = function () { CMP.rows[+this.dataset.i].iva = Number(this.value) || 0; cmpRenderRows(); cmpBindRows(); }; });
+    tb.querySelectorAll('.cmp_del').forEach(function (b) { b.onclick = function () { CMP.rows.splice(+this.dataset.i, 1); cmpRenderRows(); cmpBindRows(); }; });
+  }
+  function cmpAddRow() { CMP.rows.push(cmpBlank()); cmpRenderRows(); cmpBindRows(); }
+  function cmpGuardar() {
+    if (!(S && S.token)) { aviso('Tenés que estar con sesión de administrador', 1); return; }
+    var ov = document.getElementById('cmp_ov'); if (!ov) return;
+    var prov = (ov.querySelector('#cmp_prov').value || '').trim();
+    var fact = (ov.querySelector('#cmp_fact').value || '').trim();
+    var fecha = ov.querySelector('#cmp_fecha').value;
+    var obs = (ov.querySelector('#cmp_obs').value || '').trim();
+    var valid = CMP.rows.filter(function (r) { return r.pid && Number(r.cant) > 0; });
+    if (!prov) { aviso('Poné el proveedor', 1); return; }
+    if (!valid.length) { aviso('Agregá al menos un producto del catálogo', 1); return; }
+    var noProd = CMP.rows.filter(function (r) { return !r.pid; });
+    if (noProd.length && !confirm(noProd.length + ' renglón(es) no coinciden con un producto del catálogo y se van a omitir. ¿Continuar?')) return;
+    var btn = ov.querySelector('#cmp_save'); btn.disabled = true; btn.textContent = 'Guardando…';
+    var fechaISO = fecha ? new Date(fecha + 'T12:00:00').toISOString() : new Date().toISOString();
+    var proms = valid.map(function (r) {
+      var c = cmpCalc(r);
+      var obj = { Fecha: fechaISO, Proveedor: prov, Factura: fact, ProductoID: r.pid, Cantidad: Number(r.cant), Costo: Number(r.costo), Total: c.base, Notas: obs };
+      return call('guardar', S.token, 'Compras', obj);
+    });
+    Promise.all(proms).then(function (res) {
+      ETQCOMP = null; // forzar recarga del cache de compras
+      aviso('✅ Compra guardada: ' + valid.length + ' producto(s) registrados en Mi mundo', 0);
+      CMP.rows = []; ov.querySelector('#cmp_fact').value = ''; ov.querySelector('#cmp_obs').value = '';
+      cmpRenderRows(); cmpBindRows();
+      btn.disabled = false; btn.textContent = '💾 Guardar compra en Mi mundo';
+    }).catch(function (x) {
+      aviso('Error al guardar: ' + ((x && x.message) || x), 1);
+      btn.disabled = false; btn.textContent = '💾 Guardar compra en Mi mundo';
+    });
+  }
+  function cmpAbrir() {
+    if (document.getElementById('cmp_ov')) return;
+    css();
+    if (!ETQCOMP) { try { etqCargarCompras(function () { var dl = document.getElementById('cmp_provlist'); if (dl) dl.innerHTML = cmpProvs().map(function (p) { return '<option value="' + e(p) + '">'; }).join(''); }); } catch (e) { } }
+    CMP.rows = [cmpBlank()];
+    var ov = document.createElement('div'); ov.className = 'etq-ov'; ov.id = 'cmp_ov';
+    var prodOpts = cmpProds().map(function (p) { return '<option value="' + e(p.Codigo || p.ID) + '">' + e(p.Nombre) + '</option>'; }).join('');
+    var today = new Date(); var td = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
+    ov.innerHTML =
+      '<div style="background:#20314f;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:10px 14px"><b style="font-size:16px">🧾 Cargar compra</b><button id="cmp_x" style="background:#33456a;color:#fff;border:none;border-radius:6px;padding:6px 12px;cursor:pointer">✕ Cerrar</button></div>' +
+      '<div style="padding:12px 14px;overflow:auto;flex:1;background:#fbfbe9">' +
+      '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px">' +
+      '<label>Proveedor<br><input id="cmp_prov" list="cmp_provlist" placeholder="Nombre del proveedor" style="padding:6px;border:1px solid #c9c9bd;border-radius:5px;min-width:220px"></label>' +
+      '<label>Factura N°<br><input id="cmp_fact" placeholder="0001-00000001" style="padding:6px;border:1px solid #c9c9bd;border-radius:5px"></label>' +
+      '<label>Fecha<br><input id="cmp_fecha" type="date" value="' + td + '" style="padding:6px;border:1px solid #c9c9bd;border-radius:5px"></label>' +
+      '<label>Percepción %<br><input id="cmp_perc" type="number" step="0.5" value="0" style="padding:6px;border:1px solid #c9c9bd;border-radius:5px;width:80px"></label>' +
+      '</div>' +
+      '<datalist id="cmp_provlist">' + cmpProvs().map(function (p) { return '<option value="' + e(p) + '">'; }).join('') + '</datalist>' +
+      '<datalist id="cmp_prodlist">' + prodOpts + '</datalist>' +
+      '<button id="cmp_add" style="background:#1f9d57;color:#fff;border:none;border-radius:6px;padding:7px 14px;cursor:pointer;font-weight:700;margin-bottom:8px">➕ Agregar producto</button>' +
+      '<div style="background:#fff;border:1px solid #cfcfc4;border-radius:8px;overflow:auto">' +
+      '<table style="border-collapse:collapse;width:100%;min-width:720px"><thead><tr style="background:#f0f0e8">' +
+      ['#', 'Producto (código o nombre)', 'Cant.', 'Costo U.', 'IVA', 'Neto', 'IVA $', 'Total', ''].map(function (h) { return '<th style="border:1px solid #e3e3da;padding:6px;font-size:12px">' + h + '</th>'; }).join('') +
+      '</tr></thead><tbody id="cmp_rows"></tbody></table></div>' +
+      '<div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;align-items:center">' +
+      '<div>Productos: <b id="cmp_cnt">0</b></div>' +
+      '<div>Neto: <b id="cmp_tn" style="color:#13379b">$0.00</b></div>' +
+      '<div>IVA: <b id="cmp_ti" style="color:#c81818">$0.00</b></div>' +
+      '<div>Percepción: <b id="cmp_tp">$0.00</b></div>' +
+      '<div style="background:#000;color:#fff;padding:6px 14px;border-radius:6px">TOTAL: <b id="cmp_tt" style="font-size:18px">$0.00</b></div>' +
+      '</div>' +
+      '<div style="margin-top:12px"><label>Notas<br><input id="cmp_obs" placeholder="Observaciones (opcional)" style="padding:6px;border:1px solid #c9c9bd;border-radius:5px;width:100%;max-width:480px"></label></div>' +
+      '<div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+      '<button id="cmp_save" style="background:#1f9d57;color:#fff;border:none;border-radius:8px;padding:10px 20px;cursor:pointer;font-weight:700;font-size:15px">💾 Guardar compra en Mi mundo</button>' +
+      '<span class="mut" style="font-size:12px">Se registra una fila por producto en tu hoja <b>Compras</b> (queda en el historial y alimenta las fechas de precios). El stock y la cuenta corriente se suman en el próximo paso.</span>' +
+      '</div>' +
+      '</div>';
+    document.body.appendChild(ov);
+    ov.querySelector('#cmp_x').onclick = function () { ov.remove(); };
+    ov.querySelector('#cmp_add').onclick = cmpAddRow;
+    ov.querySelector('#cmp_perc').oninput = cmpRenderTot;
+    ov.querySelector('#cmp_save').onclick = cmpGuardar;
+    cmpRenderRows(); cmpBindRows();
+  }
+  function cmpBoton() {
+    try {
+      var btns = [].slice.call(document.querySelectorAll('button, a'));
+      var ref = btns.find(function (b) { return /Soporte remoto|Tomar pedido|Módulos y pagos|Abonos/.test(b.textContent || ''); });
+      if (!ref || !ref.parentNode) return;
+      var cont = ref.parentNode; if (cont.querySelector('.cmp-open')) return;
+      var b = document.createElement('button'); b.className = (ref.className || 'btn') + ' cmp-open'; b.type = 'button'; b.textContent = '🧾 Cargar compra';
+      b.onclick = cmpAbrir; cont.appendChild(b);
+    } catch (e) { }
+  }
+  setInterval(cmpBoton, 2500); setTimeout(cmpBoton, 950);
 })();
+
 </script>
